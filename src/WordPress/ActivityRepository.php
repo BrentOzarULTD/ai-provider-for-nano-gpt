@@ -91,14 +91,12 @@ class ActivityRepository
 
     private static function schemaMatches(\wpdb $wpdb, string $table): bool
     {
-        $tableSql = $wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table));
-        $columnSql = $wpdb->prepare('SHOW COLUMNS FROM %i', $table);
-        $indexSql = $wpdb->prepare('SHOW INDEX FROM %i', $table);
-        if (!is_string($tableSql) || !is_string($columnSql) || !is_string($indexSql) || !is_string($wpdb->get_var($tableSql))) {
+        $existing = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+        if (!is_string($existing)) {
             return false;
         }
         $fields = [];
-        foreach ($wpdb->get_results($columnSql) ?: [] as $field) {
+        foreach ($wpdb->get_results($wpdb->prepare('SHOW COLUMNS FROM %i', $table)) ?: [] as $field) {
             if (is_object($field) && isset($field->Field, $field->Type) && is_string($field->Field) && is_string($field->Type)) {
                 $fields[$field->Field] = ['type' => $field->Type, 'extra' => $field->Extra ?? '', 'null' => $field->Null ?? ''];
             }
@@ -122,7 +120,7 @@ class ActivityRepository
             return false;
         }
         $indexes = [];
-        foreach ($wpdb->get_results($indexSql) ?: [] as $index) {
+        foreach ($wpdb->get_results($wpdb->prepare('SHOW INDEX FROM %i', $table)) ?: [] as $index) {
             if (is_object($index) && isset($index->Key_name, $index->Column_name) && is_string($index->Key_name)) {
                 $indexes[$index->Key_name][] = $index->Column_name;
             }
@@ -286,11 +284,7 @@ class ActivityRepository
     {
         $wpdb = self::database();
         self::maybeInstall();
-        $sql = $wpdb->prepare('SELECT * FROM %i WHERE id = %d', self::tableName(), $id);
-        if (!is_string($sql)) {
-            throw new RuntimeException('The activity detail query could not be prepared.');
-        }
-        $row = $wpdb->get_row($sql);
+        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE id = %d', self::tableName(), $id));
         return is_object($row) ? $row : null;
     }
 
