@@ -69,3 +69,22 @@ try {
         throw new RuntimeException('Unauthorized request queried activity.');
     }
 }
+
+$GLOBALS['activity_authorized'] = true;
+foreach ([[false, false], [true, 3], [false, 0], [false, 5]] as [$prepareFails, $deleted]) {
+    $db->prepareFails = $prepareFails;
+    $db->deleted = $deleted;
+    $success = !$prepareFails && $deleted !== false;
+    try {
+        ActivityPage::clearActivity();
+        throw new RuntimeException('Expected a redirect or a visible error.');
+    } catch (UnexpectedValueException $redirect) {
+        if (!$success || strpos($redirect->getMessage(), 'activity-cleared=1') === false) {
+            throw new RuntimeException('Unexpected success redirect.');
+        }
+    } catch (DomainException $notice) {
+        if ($success || strpos($notice->getMessage(), 'could not be cleared') === false) {
+            throw new RuntimeException('Unexpected deletion error.');
+        }
+    }
+}

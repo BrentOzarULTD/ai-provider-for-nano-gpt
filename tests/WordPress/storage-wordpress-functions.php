@@ -79,3 +79,16 @@ function sanitize_text_field(string $value): string
 {
     return trim(strip_tags($value));
 }
+
+function check_admin_referer(string $action): int
+{
+    if ($action !== 'nanogpt_clear_activity') {
+        throw new LogicException('Unexpected nonce action.');
+    }
+    return 1;
+}
+
+function wp_safe_redirect(string $url): bool
+{
+    throw new UnexpectedValueException($url);
+}

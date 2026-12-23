@@ -6,6 +6,9 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress;
 
 final class StorageDatabase
 {
+    /** @var int|false */
+    public $deleted = 0;
+    public bool $prepareFails = false;
     public string $prefix = 'wp_';
     /** @var list<string> */
     public array $queries = [];
@@ -13,11 +16,11 @@ final class StorageDatabase
     public array $arguments = [];
 
     /** @param mixed ...$args */
-    public function prepare(string $sql, ...$args): string
+    public function prepare(string $sql, ...$args): ?string
     {
         $this->arguments = $args;
         $this->queries[] = $sql;
-        return $sql;
+        return $this->prepareFails ? null : $sql;
     }
 
     /**
@@ -33,6 +36,8 @@ final class StorageDatabase
             throw new \RuntimeException('Expected a SQL string.');
         }
         switch ($name) {
+            case 'query':
+                return $this->deleted;
             case 'get_results':
                 return $this->summaries($sql);
             case 'get_var':

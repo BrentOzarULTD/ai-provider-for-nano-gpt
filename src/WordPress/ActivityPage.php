@@ -85,7 +85,11 @@ class ActivityPage
     public static function clearActivity(): void
     {
         self::authorize('nanogpt_clear_activity');
-        (new ActivityRepository())->clear();
+        try {
+            (new ActivityRepository())->clear();
+        } catch (\RuntimeException $error) {
+            wp_die(esc_html__('The activity log could not be cleared. Please try again.', 'modeltrestle-ai-connector-for-nano-gpt'));
+        }
 
         wp_safe_redirect(add_query_arg('activity-cleared', '1', self::url()));
         exit;

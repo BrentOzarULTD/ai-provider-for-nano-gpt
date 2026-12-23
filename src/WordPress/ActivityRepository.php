@@ -229,7 +229,9 @@ class ActivityRepository
             throw new RuntimeException('The clear-log query could not be prepared.');
         }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Prepared and validated above.
-        $wpdb->query($sql);
+        if ($wpdb->query($sql) === false) {
+            throw new RuntimeException('Activity log deletion failed.');
+        }
     }
 
     public function prune(int $retentionDays, int $maxRecords): void
