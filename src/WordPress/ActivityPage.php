@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace WordPress\NanoGptAiProvider\WordPress;
 
+use WordPress\NanoGptAiProvider\Observability\ActivityContentSanitizer;
+
 /**
  * Activity log settings, filters, details, and retention controls.
  *
@@ -91,9 +93,32 @@ class ActivityPage
 
     public static function render(): void
     {
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('You are not allowed to manage these settings.', 'modeltrestle-ai-connector-for-nano-gpt'));
+        }
         $filters = self::filters();
         $page = self::currentPage();
         $repository = new ActivityRepository();
+        $listUrl = add_query_arg(array_filter([
+            'activity_page' => $page,
+            'activity_status' => $filters['status'],
+            'activity_capability' => $filters['capability'],
+            'activity_model' => $filters['model'],
+            'activity_source' => $filters['source'],
+        ], static fn ($value): bool => $value !== ''), self::url());
+        if (isset($_GET['activity_id'])) {
+            $rawId = $_GET['activity_id'];
+            $id = is_string($rawId) ? filter_var($rawId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+            $item = is_int($id) ? $repository->find($id) : null;
+            echo '<p><a href="' . esc_url($listUrl) . '">'
+                . esc_html__('Back to activity', 'modeltrestle-ai-connector-for-nano-gpt') . '</a></p>';
+            if ($item === null) {
+                echo '<p>' . esc_html__('Activity record unavailable.', 'modeltrestle-ai-connector-for-nano-gpt') . '</p>';
+            } else {
+                self::renderDetails($item);
+            }
+            return;
+        }
         $results = $repository->query($filters, $page, self::PER_PAGE);
 
         self::renderNotices();
@@ -103,7 +128,7 @@ class ActivityPage
             $repository->distinctValues('model'),
             $repository->distinctValues('source_name')
         );
-        self::renderTable($results['items']);
+        self::renderTable($results['items'], $listUrl);
         self::renderPagination($results['total'], $page, $filters);
         self::renderClearButton($results['total']);
     }
@@ -282,7 +307,7 @@ class ActivityPage
     /**
      * @param list<object> $items Records.
      */
-    private static function renderTable(array $items): void
+    private static function renderTable(array $items, string $listUrl): void
     {
         ?>
         <div class="nanogpt-activity-table-wrap">
@@ -304,7 +329,7 @@ class ActivityPage
                         </td></tr>
                     <?php endif; ?>
                     <?php foreach ($items as $item) : ?>
-                        <?php self::renderRow($item); ?>
+                        <?php self::renderRow($item, $listUrl); ?>
                     <?php endforeach; ?>
                 </tbody>
             </table>
@@ -312,10 +337,17 @@ class ActivityPage
         <?php
     }
 
-    private static function renderRow(object $item): void
+    private static function renderRow(object $item, string $listUrl): void
     {
         $status = isset($item->status) && $item->status === 'error' ? 'error' : 'success';
-        $prompt = isset($item->prompt) && is_string($item->prompt) ? $item->prompt : '';
+        $preview = self::propertyString($item, 'prompt_preview');
+        if ($preview === '') {
+            $legacy = self::propertyString($item, 'legacy_prompt');
+            $preview = ActivityContentSanitizer::preview($legacy);
+            if ($preview === '—' && strlen($legacy) >= 256) {
+                $preview = __('View full prompt', 'modeltrestle-ai-connector-for-nano-gpt');
+            }
+        }
         ?>
         <tr>
             <td><?php echo esc_html(self::localTime($item->created_at_gmt ?? '')); ?></td>
@@ -329,12 +361,11 @@ class ActivityPage
                 <?php echo esc_html(ucfirst($status)); ?>
             </span></td>
             <td><?php echo esc_html(self::propertyString($item, 'duration_ms', '0')); ?> ms</td>
-            <td class="nanogpt-activity-preview"><?php echo esc_html(self::preview($prompt)); ?></td>
+            <td class="nanogpt-activity-preview"><?php echo esc_html($preview); ?></td>
             <td>
-                <details>
-                    <summary><?php echo esc_html__('View', 'modeltrestle-ai-connector-for-nano-gpt'); ?></summary>
-                    <?php self::renderDetails($item); ?>
-                </details>
+                <a href="<?php echo esc_url(add_query_arg('activity_id', self::propertyString($item, 'id'), $listUrl)); ?>">
+                    <?php echo esc_html__('View', 'modeltrestle-ai-connector-for-nano-gpt'); ?>
+                </a>
             </td>
         </tr>
         <?php
@@ -547,42 +578,6 @@ class ActivityPage
         }
 
         return get_date_from_gmt($date, 'Y-m-d H:i:s');
-    }
-
-    private static function preview(string $json): string
-    {
-        if ($json === '' || $json === '[]') {
-            return '—';
-        }
-        $decoded = json_decode($json, true);
-        $strings = [];
-        self::collectStrings($decoded, $strings);
-        $preview = trim(implode(' ', $strings));
-        if ($preview === '') {
-            return '—';
-        }
-
-        return function_exists('mb_strimwidth')
-            ? mb_strimwidth($preview, 0, 140, '…')
-            : substr($preview, 0, 140);
-    }
-
-    /**
-     * @param mixed $value Value.
-     * @param list<string> $strings Strings.
-     */
-    private static function collectStrings($value, array &$strings): void
-    {
-        if (is_string($value)) {
-            $strings[] = $value;
-            return;
-        }
-        if (!is_array($value)) {
-            return;
-        }
-        foreach ($value as $item) {
-            self::collectStrings($item, $strings);
-        }
     }
 
     /**

@@ -82,6 +82,42 @@ class ActivityContentSanitizer
         return $bounded;
     }
 
+    public static function preview(string $json): string
+    {
+        if ($json === '' || $json === '[]') {
+            return '—';
+        }
+        $decoded = json_decode($json, true);
+        $strings = [];
+        self::collectStrings($decoded, $strings);
+        $preview = trim(implode(' ', $strings));
+        if ($preview === '') {
+            return '—';
+        }
+
+        return function_exists('mb_strimwidth')
+            ? mb_strimwidth($preview, 0, 140, '…')
+            : (preg_match('/^.{0,140}/us', $preview, $matches) ? $matches[0] : '');
+    }
+
+    /**
+     * @param mixed $value Value.
+     * @param list<string> $strings Strings.
+     */
+    private static function collectStrings($value, array &$strings): void
+    {
+        if (is_string($value)) {
+            $strings[] = $value;
+            return;
+        }
+        if (!is_array($value)) {
+            return;
+        }
+        foreach ($value as $item) {
+            self::collectStrings($item, $strings);
+        }
+    }
+
     private static function isSecretKey(string $key): bool
     {
         if (

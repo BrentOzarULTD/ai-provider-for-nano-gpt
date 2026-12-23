@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WordPress\NanoGptAiProvider\WordPress;
 
 use RuntimeException;
+use WordPress\NanoGptAiProvider\Observability\ActivityContentSanitizer;
 
 /**
  * Persists and queries the bounded local activity log.
@@ -13,7 +14,7 @@ use RuntimeException;
  */
 class ActivityRepository
 {
-    private const DB_VERSION = '1';
+    private const DB_VERSION = '2';
     private const DB_VERSION_OPTION = 'nanogpt_activity_db_version';
 
     public static function maybeInstall(): void
@@ -47,6 +48,7 @@ class ActivityRepository
             request_context longtext NULL,
             request_config longtext NULL,
             prompt longtext NULL,
+            prompt_preview varchar(191) NULL,
             response longtext NULL,
             error_code varchar(191) NOT NULL DEFAULT '',
             error_message text NULL,
@@ -88,6 +90,7 @@ class ActivityRepository
         $wpdb = self::database();
         self::maybeInstall();
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Activity records are intentionally stored in the plugin table.
+        $record['prompt_preview'] = ActivityContentSanitizer::preview(is_string($record['prompt'] ?? null) ? $record['prompt'] : '');
         $wpdb->insert(self::tableName(), $record);
         $this->prune(ActivitySettings::retentionDays(), ActivitySettings::maxRecords());
     }
@@ -103,7 +106,9 @@ class ActivityRepository
         $table = self::tableName();
         $offset = max(0, ($page - 1) * $perPage);
         $itemsSql = $wpdb->prepare(
-            'SELECT * FROM %i
+            'SELECT id, created_at_gmt, duration_ms, model, capability, status, source_name, source_type,
+                prompt_preview, CASE WHEN prompt_preview IS NULL THEN LEFT(prompt, 256) END AS legacy_prompt
+                FROM %i
                 WHERE (%s = %s OR status = %s)
                 AND (%s = %s OR capability = %s)
                 AND (%s = %s OR model = %s)
@@ -201,6 +206,18 @@ class ActivityRepository
         return is_array($values)
             ? array_values(array_filter($values, 'is_string'))
             : [];
+    }
+
+    public function find(int $id): ?object
+    {
+        $wpdb = self::database();
+        self::maybeInstall();
+        $sql = $wpdb->prepare('SELECT * FROM %i WHERE id = %d', self::tableName(), $id);
+        if (!is_string($sql)) {
+            throw new RuntimeException('The activity detail query could not be prepared.');
+        }
+        $row = $wpdb->get_row($sql);
+        return is_object($row) ? $row : null;
     }
 
     public function clear(): void
