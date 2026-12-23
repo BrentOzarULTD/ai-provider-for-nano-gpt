@@ -37,8 +37,18 @@ class ActivityContentSanitizer
             return $sanitized;
         }
 
-        if (is_string($value) && preg_match('/^data:[^;]+;base64,/i', $value)) {
+        if (is_string($value) && preg_match('/^data:(?:[^,]*;)?base64,/i', $value)) {
             return self::omittedMediaLabel($value);
+        }
+
+        if (is_string($value) && preg_match('~^https?://\S+$~iD', trim($value))) {
+            $parts = ActivityUrl::parts(trim($value));
+            if (!is_string($parts['host'] ?? null) || !is_string($parts['scheme'] ?? null)) {
+                return '[invalid URL]';
+            }
+            return strtolower($parts['scheme']) . '://' . $parts['host']
+                . (is_int($parts['port'] ?? null) ? ':' . $parts['port'] : '')
+                . (is_string($parts['path'] ?? null) ? $parts['path'] : '');
         }
 
         return $value;

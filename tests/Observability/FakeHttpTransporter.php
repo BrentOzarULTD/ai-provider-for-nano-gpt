@@ -12,6 +12,7 @@ use WordPress\AiClient\Providers\Http\DTO\Response;
 
 class FakeHttpTransporter implements HttpTransporterInterface
 {
+    public int $calls = 0;
     private ?Response $response;
     private ?Throwable $error;
 
@@ -23,6 +24,7 @@ class FakeHttpTransporter implements HttpTransporterInterface
 
     public function send(Request $request, ?RequestOptions $options = null): Response
     {
+        ++$this->calls;
         if ($this->error !== null) {
             throw $this->error;
         }

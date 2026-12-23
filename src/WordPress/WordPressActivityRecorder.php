@@ -9,6 +9,7 @@ use WordPress\AiClient\Providers\Http\DTO\Request;
 use WordPress\AiClient\Providers\Http\DTO\Response;
 use WordPress\NanoGptAiProvider\Observability\ActivityContentSanitizer;
 use WordPress\NanoGptAiProvider\Observability\ActivityRecorderInterface;
+use WordPress\NanoGptAiProvider\Observability\ActivityUrl;
 
 /**
  * Converts Nano-GPT requests and responses into privacy-aware local records.
@@ -37,7 +38,7 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
     ): void {
         $requestData = $this->decodeJson($request->getBody());
         $responseData = $response === null ? [] : $this->decodeJson($response->getBody());
-        $urlParts = self::urlParts($request->getUri());
+        $urlParts = ActivityUrl::parts($request->getUri());
         $path = isset($urlParts['path']) && is_string($urlParts['path']) ? $urlParts['path'] : '';
         $capability = substr($path, -19)
             === '/images/generations'
@@ -53,13 +54,7 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
         $isError = $error !== null
             || ($response !== null && !$response->isSuccessful())
             || $invalidResponse;
-        $errorDetails = $this->errorDetails($responseData, $error, $httpStatus);
-        if ($invalidResponse && $errorDetails['message'] === '') {
-            $errorDetails = [
-                'code' => 'invalid_response',
-                'message' => 'Nano-GPT returned a successful HTTP status without generation results.',
-            ];
-        }
+        $errorDetails = $this->errorDetails($error, $invalidResponse, $isError);
         $context = ActivityContextDetector::detect();
         $usage = isset($responseData['usage']) && is_array($responseData['usage'])
             ? $responseData['usage']
@@ -106,22 +101,6 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
         ]);
     }
 
-    /**
-     * Uses WordPress URL parsing while retaining Composer-library compatibility.
-     *
-     * @return array<string, mixed> Parsed URL components.
-     */
-    private static function urlParts(string $url): array
-    {
-        if (function_exists('wp_parse_url')) {
-            $parts = wp_parse_url($url);
-        } else {
-            // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Standalone Composer fallback.
-            $parts = parse_url($url);
-        }
-
-        return is_array($parts) ? $parts : [];
-    }
 
     /**
      * @return array<string, mixed>
@@ -147,29 +126,20 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
     }
 
     /**
-     * @param array<string, mixed> $responseData Response data.
      * @return array{code: string, message: string}
      */
-    private function errorDetails(array $responseData, ?Throwable $error, ?int $httpStatus): array
+    private function errorDetails(?Throwable $error, bool $invalidResponse, bool $isError): array
     {
-        $code = $httpStatus === null ? '' : (string) $httpStatus;
-        $message = $error === null ? '' : $error->getMessage();
-        $apiError = $responseData['error'] ?? null;
-        if (is_array($apiError)) {
-            if (isset($apiError['code']) && is_scalar($apiError['code'])) {
-                $code = (string) $apiError['code'];
-            }
-            if (isset($apiError['message']) && is_string($apiError['message'])) {
-                $message = $apiError['message'];
-            }
-        } elseif (is_string($apiError)) {
-            $message = $apiError;
+        if ($error !== null) {
+            return ['code' => 'transport_error', 'message' => 'The Nano-GPT request failed.'];
         }
-
-        return [
-            'code' => sanitize_text_field($code),
-            'message' => sanitize_textarea_field($message),
-        ];
+        if ($invalidResponse) {
+            return ['code' => 'invalid_response', 'message' => 'Nano-GPT returned an invalid generation response.'];
+        }
+        if ($isError) {
+            return ['code' => 'http_error', 'message' => 'Nano-GPT returned an unsuccessful HTTP status.'];
+        }
+        return ['code' => '', 'message' => ''];
     }
 
     /**
@@ -187,8 +157,65 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
     {
         $field = $capability === 'image' ? 'data' : 'choices';
 
-        return isset($responseData[$field])
-            && is_array($responseData[$field])
-            && $responseData[$field] !== [];
+        $entries = $responseData[$field] ?? null;
+        if (!is_array($entries) || !$entries) {
+            return false;
+        }
+        $usageFields = $capability === 'image' ? ['input_tokens', 'output_tokens'] : ['prompt_tokens', 'completion_tokens'];
+        $usageFields[] = 'total_tokens';
+        $usage = is_array($responseData['usage'] ?? null) ? $responseData['usage'] : [];
+        foreach ($usageFields as $name) {
+            if (isset($usage[$name]) && !is_int($usage[$name])) {
+                return false;
+            }
+        }
+        foreach ($entries as $index => $entry) {
+            if (!is_int($index) || !is_array($entry)) {
+                return false;
+            }
+            if ($capability === 'image') {
+                $file = is_string($entry['url'] ?? null) ? $entry['url'] : ($entry['b64_json'] ?? null);
+                if (!is_string($file) || !$this->validImageFile($file)) {
+                    return false;
+                }
+            } elseif (!$this->validTextChoice($entry)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function validImageFile(string $file): bool
+    {
+        if (preg_match('~^https?://~i', $file)) {
+            return filter_var($file, FILTER_VALIDATE_URL) !== false;
+        }
+        $mime = '[a-zA-Z0-9][a-zA-Z0-9_.!#$&^+-]*/[a-zA-Z0-9][a-zA-Z0-9_.!#$&^+-]*(?:;[a-zA-Z0-9-]+=[a-zA-Z0-9-]+)*';
+        return (bool) preg_match('~^(?:data:(?:(?:' . $mime . ')?;)?base64,)?[A-Za-z0-9+/]*={0,2}$~', $file);
+    }
+
+    /** @param array<array-key, mixed> $entry */
+    private function validTextChoice(array $entry): bool
+    {
+        $message = $entry['message'] ?? null;
+        if (
+            !is_array($message) || array_is_list($message)
+            || !in_array($entry['finish_reason'] ?? null, ['stop', 'length', 'tool_calls', 'content_filter'], true)
+        ) {
+            return false;
+        }
+        $calls = $message['tool_calls'] ?? null;
+        if (is_array($calls)) {
+            foreach ($calls as $call) {
+                if (
+                    !is_array($call) || ($message['role'] ?? null) === 'user'
+                    || ($call['type'] ?? 'function') !== 'function' || !is_array($call['function'] ?? null)
+                    || (!is_string($call['id'] ?? null) && !is_string($call['function']['name'] ?? null))
+                ) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 }
