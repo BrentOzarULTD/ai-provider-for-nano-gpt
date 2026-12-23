@@ -34,7 +34,7 @@ class ActivityRepository
         'request_context' => "longtext NULL",
         'request_config' => "longtext NULL",
         'prompt' => "longtext NULL",
-        'prompt_preview' => "varchar(191) NULL",
+        'prompt_preview' => "text NULL",
         'response' => "longtext NULL",
         'error_code' => "varchar(191) NOT NULL DEFAULT ''",
         'error_message' => "text NULL",
@@ -94,13 +94,13 @@ class ActivityRepository
         $tableSql = $wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table));
         $columnSql = $wpdb->prepare('SHOW COLUMNS FROM %i', $table);
         $indexSql = $wpdb->prepare('SHOW INDEX FROM %i', $table);
-        if (!is_string($tableSql) || !is_string($columnSql) || !is_string($indexSql) || $wpdb->get_var($tableSql) !== $table) {
+        if (!is_string($tableSql) || !is_string($columnSql) || !is_string($indexSql) || !is_string($wpdb->get_var($tableSql))) {
             return false;
         }
         $fields = [];
         foreach ($wpdb->get_results($columnSql) ?: [] as $field) {
             if (is_object($field) && isset($field->Field, $field->Type) && is_string($field->Field) && is_string($field->Type)) {
-                $fields[$field->Field] = ['type' => $field->Type, 'extra' => $field->Extra ?? ''];
+                $fields[$field->Field] = ['type' => $field->Type, 'extra' => $field->Extra ?? '', 'null' => $field->Null ?? ''];
             }
         }
         foreach (self::COLUMNS as $name => $definition) {
@@ -110,7 +110,11 @@ class ActivityRepository
             }
             // MySQL 8 omits integer display widths. MariaDB can retain them.
             $pattern = '/(bigint|smallint)\\(\\d+\\)/';
-            if (!isset($fields[$name]) || preg_replace($pattern, '$1', $fields[$name]['type']) !== preg_replace($pattern, '$1', $type)) {
+            $nullable = strpos($definition, 'NOT NULL') === false ? 'YES' : 'NO';
+            if (
+                !isset($fields[$name]) || $fields[$name]['null'] !== $nullable
+                || preg_replace($pattern, '$1', $fields[$name]['type']) !== preg_replace($pattern, '$1', $type)
+            ) {
                 return false;
             }
         }
@@ -159,7 +163,8 @@ class ActivityRepository
             return;
         }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Activity records are intentionally stored in the plugin table.
-        $record['prompt_preview'] = ActivityContentSanitizer::preview(is_string($record['prompt'] ?? null) ? $record['prompt'] : '');
+        $preview = ActivityContentSanitizer::preview(is_string($record['prompt'] ?? null) ? $record['prompt'] : '');
+        $record['prompt_preview'] = json_encode($preview, JSON_THROW_ON_ERROR);
         $wpdb->insert(self::tableName(), $record);
         $this->prune(ActivitySettings::retentionDays(), ActivitySettings::maxRecords());
     }

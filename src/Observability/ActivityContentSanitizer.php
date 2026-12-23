@@ -61,16 +61,21 @@ class ActivityContentSanitizer
             return $json;
         }
 
-        // Budget for JSON escaping and the wrapper itself. The encoder above
-        // escapes Unicode, so every byte boundary is a valid UTF-8 boundary.
+        $strings = [];
+        self::collectStrings(json_decode($json, true), $strings);
+        $text = $strings ? implode(' ', $strings) : $json;
         $low = 0;
-        $high = self::MAX_JSON_BYTES;
+        $high = min(strlen($text), self::MAX_JSON_BYTES);
         $bounded = '';
         while ($low <= $high) {
             $length = intdiv($low + $high, 2);
+            $end = $length;
+            while ($end > 0 && isset($text[$end]) && (ord($text[$end]) & 0xc0) === 0x80) {
+                --$end;
+            }
             $candidate = json_encode([
                 'truncated' => true,
-                'preview' => substr($json, 0, $length),
+                'preview' => substr($text, 0, $end),
             ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
             if (strlen($candidate) <= self::MAX_JSON_BYTES) {
                 $bounded = $candidate;
@@ -95,9 +100,13 @@ class ActivityContentSanitizer
             return '—';
         }
 
-        return function_exists('mb_strimwidth')
-            ? mb_strimwidth($preview, 0, 140, '…')
-            : (preg_match('/^.{0,140}/us', $preview, $matches) ? $matches[0] : '');
+        preg_match('/^.{0,141}/us', $preview, $matches);
+        $prefix = $matches[0] ?? '';
+        if (function_exists('mb_strimwidth')) {
+            $prefix = mb_strimwidth($prefix, 0, 140, '…');
+        }
+        preg_match('/^.{0,140}/us', $prefix, $matches);
+        return $matches[0] ?? '';
     }
 
     /**

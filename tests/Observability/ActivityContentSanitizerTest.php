@@ -21,6 +21,9 @@ class ActivityContentSanitizerTest extends TestCase
             self::assertTrue($decoded['truncated']);
             self::assertNotSame('', $decoded['preview']);
             self::assertStringNotContainsString('SENTINEL', $encoded);
+            if (is_array($value)) {
+                self::assertStringContainsString('雪', ActivityContentSanitizer::preview($encoded));
+            }
         }
     }
 

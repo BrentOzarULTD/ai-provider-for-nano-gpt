@@ -17,7 +17,7 @@ foreach (range(1, 50) as $id) {
     $rows[] = (object) [
         'id' => $id,
         'prompt' => json_encode(['prompt' => $payload], JSON_THROW_ON_ERROR),
-        'prompt_preview' => str_repeat('a', 140),
+        'prompt_preview' => json_encode(str_repeat('a', 140), JSON_THROW_ON_ERROR),
         'response' => json_encode(['response' => 'RESPONSE_ONLY' . substr($payload, 13)], JSON_THROW_ON_ERROR),
         'request_config' => json_encode(['config' => $payload], JSON_THROW_ON_ERROR),
     ];
@@ -104,8 +104,13 @@ $db->schemaExists = true;
 $db->missingColumn = true;
 ActivityRepository::maybeInstall();
 expectMigrationVersion(null);
-$db->prefix = 'wp_success_';
+$db->prefix = 'wp_invalid_null_';
 $db->missingColumn = false;
+$db->wrongNullability = true;
+ActivityRepository::maybeInstall();
+expectMigrationVersion(null);
+$db->prefix = 'wp_success_';
+$db->wrongNullability = false;
 ActivityRepository::maybeInstall();
 expectMigrationVersion('2');
 $queryCount = count($db->queries);

@@ -354,8 +354,8 @@ class ActivityPage
     private static function renderRow(object $item, string $listUrl): void
     {
         $status = isset($item->status) && $item->status === 'error' ? 'error' : 'success';
-        $preview = self::propertyString($item, 'prompt_preview');
-        if ($preview === '') {
+        $preview = json_decode(self::propertyString($item, 'prompt_preview'), true);
+        if (!is_string($preview)) {
             $legacy = self::propertyString($item, 'legacy_prompt');
             $preview = ActivityContentSanitizer::preview($legacy);
             if ($preview === '—' && strlen($legacy) >= 256) {

@@ -9,6 +9,7 @@ final class StorageDatabase
     /** @var int|false */
     public $deleted = 0;
     public bool $schemaExists = false;
+    public bool $wrongNullability = false;
     public bool $missingColumn = false;
     public bool $prepareFails = false;
     public string $prefix = 'wp_';
@@ -60,12 +61,15 @@ final class StorageDatabase
                     $fields = [];
                     $ddl = $GLOBALS['activity_schema_sql'] ?? '';
                     if (is_string($ddl)) {
-                        preg_match_all('/^ +([a-z_]+) ([a-z]+(?:\\([0-9]+\\))?(?: unsigned)?)/m', $ddl, $matches, PREG_SET_ORDER);
+                        $pattern = '/^ +([a-z_]+) ([a-z]+(?:\\([0-9]+\\))?(?: unsigned)?) (NOT NULL|NULL)/m';
+                        preg_match_all($pattern, $ddl, $matches, PREG_SET_ORDER);
                         foreach ($matches as $match) {
                             if (!$this->missingColumn || $match[1] !== 'response') {
+                                $notNull = $match[3] === 'NOT NULL' || ($this->wrongNullability && $match[1] === 'input_tokens');
                                 $fields[] = (object) [
                                     'Field' => $match[1],
                                     'Type' => $match[2],
+                                    'Null' => $notNull ? 'NO' : 'YES',
                                     'Extra' => $match[1] === 'id' ? 'auto_increment' : '',
                                 ];
                             }
