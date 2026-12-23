@@ -71,6 +71,8 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress {
                 ['data', [['url' => 'https://example.org/image'], []], false],
                 ['data', [['url' => 'https://example.org/image']], true],
                 ['data', [['b64_json' => 'aW1hZ2U=']], true],
+                ['data', [['url' => 'data:image/png;name=image_1;base64,aW1hZ2U=']], false],
+                ['data', [['url' => 'data:image/png;name=image-1;base64,aW1hZ2U=']], true],
                 ['data', [['url' => 'data:;base64,aW1hZ2U=']], true],
             ];
             $data = ['choices' => [$text], 'usage' => ['total_tokens' => 'oops']];
