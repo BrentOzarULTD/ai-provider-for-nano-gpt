@@ -70,6 +70,34 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress {
             }
         }
 
+        public function testOmittedFieldsPreserveUnavailableImageAndVisionDefaults(): void
+        {
+            TestOptions::$values = [
+                DefaultModelPreferences::IMAGE_OPTION => 'unavailable',
+                DefaultModelPreferences::VISION_OPTION => 'txt',
+            ];
+            $this->submit(['nanogpt_text_model' => 'txt']);
+            self::assertSame('unavailable', TestOptions::$values[DefaultModelPreferences::IMAGE_OPTION]);
+            self::assertSame('txt', TestOptions::$values[DefaultModelPreferences::VISION_OPTION]);
+            $this->submit(['nanogpt_image_model' => '']);
+            self::assertArrayNotHasKey(DefaultModelPreferences::IMAGE_OPTION, TestOptions::$values);
+            self::assertArrayHasKey(DefaultModelPreferences::TEXT_OPTION, TestOptions::$values);
+        }
+
+        public function testMalformedFieldCannotResetAnOption(): void
+        {
+            foreach ([['bad'], '<b></b>', null] as $malformed) {
+                $initial = [DefaultModelPreferences::IMAGE_OPTION => 'old'];
+                TestOptions::$values = $initial;
+                try {
+                    $this->submit(['nanogpt_text_model' => 'txt', 'nanogpt_image_model' => $malformed]);
+                    self::fail('Malformed selection accepted.');
+                } catch (\DomainException $exception) {
+                    self::assertSame($initial, TestOptions::$values);
+                }
+            }
+        }
+
         public function testValidMixedSave(): void
         {
             TestOptions::$values = [DefaultModelPreferences::VISION_OPTION => 'vision'];

@@ -204,12 +204,18 @@ class SettingsPage
         ];
 
         foreach ($selections as $type => [$option, $modelId]) {
-            if ($modelId !== '' && (!isset($modelsById[$modelId]) || !self::modelSupportsPreference($modelsById[$modelId], $type))) {
+            if (
+                $modelId !== null && $modelId !== '' &&
+                (!isset($modelsById[$modelId]) || !self::modelSupportsPreference($modelsById[$modelId], $type))
+            ) {
                 wp_die(esc_html__('One of the selected models is no longer available.', 'modeltrestle-ai-connector-for-nano-gpt'));
             }
         }
 
         foreach ($selections as [$option, $modelId]) {
+            if ($modelId === null) {
+                continue;
+            }
             if ($modelId === '') {
                 delete_option($option);
             } else {
@@ -773,17 +779,17 @@ class SettingsPage
         return false;
     }
 
-    private static function submittedModel(string $key): string
+    private static function submittedModel(string $key): ?string
     {
         // saveDefaultModels() verifies the nonce and capability before calling this helper.
         // phpcs:disable WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-        if (!isset($_POST[$key])) {
-            return '';
+        if (!array_key_exists($key, $_POST)) {
+            return null;
         }
 
         $modelId = wp_unslash($_POST[$key]);
-        if (!is_string($modelId)) {
-            return '';
+        if (!is_string($modelId) || sanitize_text_field($modelId) !== $modelId) {
+            wp_die(esc_html__('Invalid model selection.', 'modeltrestle-ai-connector-for-nano-gpt'));
         }
 
         $modelId = sanitize_text_field($modelId);
