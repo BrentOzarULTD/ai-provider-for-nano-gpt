@@ -2,22 +2,6 @@
 
 declare(strict_types=1);
 
-namespace WordPress\NanoGptAiProvider\WordPress {
-    /**
-     * @param mixed $value
-     * @return mixed
-     */
-    function apply_filters(string $hook, $value, string $field = '')
-    {
-        return $field === 'response' ? ['filtered' => true] : $value;
-    }
-
-    function current_time(string $format, bool $utc): string
-    {
-        return '2025-01-01 00:00:00';
-    }
-}
-
 namespace WordPress\NanoGptAiProvider\Tests\WordPress {
     use PHPUnit\Framework\TestCase;
     use Throwable;
@@ -46,7 +30,29 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress {
                 self::assertSame('error', $row['status']);
                 self::assertStringNotContainsString('SENTINEL', json_encode($row, JSON_THROW_ON_ERROR));
             }
+        }
+
+        public function testCaptureStoresSanitizedProviderDetails(): void
+        {
+            $body = '{"error":{"message":"Fixture explanation","api_key":"SENTINEL"}}';
             $row = $this->record(new Response(400, [], $body), null, true);
+            self::assertIsString($row['response']);
+            self::assertSame(
+                ['error' => ['message' => 'Fixture explanation', 'api_key' => '[redacted]']],
+                json_decode($row['response'], true, 512, JSON_THROW_ON_ERROR)
+            );
+            self::assertStringNotContainsString('SENTINEL', json_encode($row, JSON_THROW_ON_ERROR));
+        }
+
+        public function testOptInResponseFilterCanReplaceTheStoredBody(): void
+        {
+            $body = '{"error":{"message":"SENTINEL"}}';
+            TestActivityFilters::$replaceResponse = true;
+            try {
+                $row = $this->record(new Response(400, [], $body), null, true);
+            } finally {
+                TestActivityFilters::$replaceResponse = false;
+            }
             self::assertIsString($row['response']);
             self::assertStringContainsString('filtered', $row['response']);
             self::assertStringNotContainsString('SENTINEL', json_encode($row, JSON_THROW_ON_ERROR));
@@ -63,6 +69,7 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress {
                 ['choices', [$text, []], false],
                 ['choices', [$text], true],
                 ['choices', [$toolChoice], true],
+                ['choices', [['message' => ['content' => null], 'finish_reason' => 'content_filter']], true],
                 ['data', [['b64_json' => '%%%']], false],
                 ['data', [['url' => 'not a url!']], false],
                 ['choices', [3 => $text], true],
