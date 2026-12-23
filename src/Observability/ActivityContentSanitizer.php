@@ -61,8 +61,25 @@ class ActivityContentSanitizer
             return $json;
         }
 
-        return substr($json, 0, self::MAX_JSON_BYTES)
-            . "\n[truncated after " . self::MAX_JSON_BYTES . ' bytes]';
+        // Budget for JSON escaping and the wrapper itself. The encoder above
+        // escapes Unicode, so every byte boundary is a valid UTF-8 boundary.
+        $low = 0;
+        $high = self::MAX_JSON_BYTES;
+        $bounded = '';
+        while ($low <= $high) {
+            $length = intdiv($low + $high, 2);
+            $candidate = json_encode([
+                'truncated' => true,
+                'preview' => substr($json, 0, $length),
+            ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            if (strlen($candidate) <= self::MAX_JSON_BYTES) {
+                $bounded = $candidate;
+                $low = $length + 1;
+            } else {
+                $high = $length - 1;
+            }
+        }
+        return $bounded;
     }
 
     private static function isSecretKey(string $key): bool
