@@ -146,6 +146,8 @@ jobs:
 
   package:
     name: Release package
+    outputs:
+      archive: ${{ steps.build.outputs.archive }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -162,19 +164,29 @@ jobs:
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
 
+      - name: Test release selection with a previous archive
+        run: bash scripts/test-release.sh
+
       - name: Build provider-only ZIP
+        id: build
         run: composer build-release
 
       - name: Verify archive integrity
-        run: unzip -t dist/modeltrestle-ai-connector-for-nano-gpt-*.zip
+        env:
+          ARCHIVE: ${{ steps.build.outputs.archive }}
+          CHECKSUM: ${{ steps.build.outputs.checksum }}
+        working-directory: dist
+        run: |
+          unzip -t "${ARCHIVE}"
+          shasum -a 256 -c "${CHECKSUM}"
 
       - name: Upload release package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: modeltrestle-plugin
           path: |
-            dist/modeltrestle-ai-connector-for-nano-gpt-*.zip
-            dist/modeltrestle-ai-connector-for-nano-gpt-*.zip.sha256
+            dist/${{ steps.build.outputs.archive }}
+            dist/${{ steps.build.outputs.checksum }}
           if-no-files-found: error
           retention-days: 14
 
@@ -192,12 +204,14 @@ jobs:
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: modeltrestle-plugin
-          path: dist
+          path: ${{ runner.temp }}/plugin-package
 
       - name: Extract release package
+        env:
+          ARCHIVE: ${{ needs.package.outputs.archive }}
         run: |
           mkdir -p .plugin-check
-          unzip -q dist/modeltrestle-ai-connector-for-nano-gpt-*.zip -d .plugin-check
+          unzip -q "${RUNNER_TEMP}/plugin-package/${ARCHIVE}" -d .plugin-check
 
       - name: Run WordPress Plugin Check
         uses: WordPress/plugin-check-action@18573eb38f13543484a1f095672dae3849a4fbb0 # v1.1.6

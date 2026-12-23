@@ -55,7 +55,10 @@ rm -f "${archive_path}" "${checksum_path}"
     zip -q -r "${archive_path}" "${PLUGIN_SLUG}"
 )
 
-shasum -a 256 "${archive_path}" > "${checksum_path}"
+(
+    cd "${DIST_DIR}"
+    shasum -a 256 "${archive_path##*/}" > "${checksum_path##*/}"
+)
 
 archive_listing="$(unzip -Z1 "${archive_path}")"
 required_files=(
@@ -79,3 +82,7 @@ fi
 
 echo "Built ${archive_path}"
 echo "Checksum: $(cut -d ' ' -f 1 "${checksum_path}")"
+
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'archive=%s\nchecksum=%s\n' "${archive_path##*/}" "${checksum_path##*/}" >> "${GITHUB_OUTPUT}"
+fi

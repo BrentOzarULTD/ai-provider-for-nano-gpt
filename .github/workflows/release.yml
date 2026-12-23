@@ -31,15 +31,18 @@ jobs:
         run: composer lint
 
       - name: Build provider-only ZIP
+        id: build
         run: composer build-release -- "${GITHUB_REF_NAME}"
 
       - name: Create GitHub release and upload files
         env:
+          ARCHIVE: ${{ steps.build.outputs.archive }}
+          CHECKSUM: ${{ steps.build.outputs.checksum }}
           GH_TOKEN: ${{ github.token }}
         run: >-
           gh release create "${GITHUB_REF_NAME}"
-          dist/modeltrestle-ai-connector-for-nano-gpt-*.zip
-          dist/modeltrestle-ai-connector-for-nano-gpt-*.zip.sha256
+          "dist/${ARCHIVE}"
+          "dist/${CHECKSUM}"
           --verify-tag
           --generate-notes
           --title "ModelTrestle AI Connector for Nano-GPT ${GITHUB_REF_NAME#v}"
