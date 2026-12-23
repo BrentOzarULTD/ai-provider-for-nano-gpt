@@ -39,21 +39,8 @@ class CatalogDiscoveryTest extends TestCase
     public function testAccountSwitchIsolatesLocalAndSharedCaches(): void
     {
         foreach ([false, true] as $shared) {
-            /** @var array<string, mixed> $entries */
-            $entries = [];
-            $cache = $this->createMock(CacheInterface::class);
-            $cache->method('has')->willReturnCallback(static function (string $key) use (&$entries): bool {
-                return isset($entries[$key]);
-            });
-            $cache->method('get')->willReturnCallback(static function (string $key) use (&$entries) {
-                return $entries[$key] ?? null;
-            });
-            $cache->method('set')->willReturnCallback(static function (string $key, $value) use (&$entries): bool {
-                self::assertStringNotContainsString('fixture-account', $key);
-                self::assertLessThanOrEqual(64, strlen($key));
-                $entries[$key] = $value;
-                return true;
-            });
+            $now = 1000;
+            $cache = $this->sharedCache($now);
             $original = AiClient::getCache();
             // WordPress scopes PSR interfaces in its bundled copy of the client.
             $setter = new \ReflectionMethod(AiClient::class, 'setCache');
@@ -104,6 +91,55 @@ class CatalogDiscoveryTest extends TestCase
         self::assertFalse($directory->hasModelMetadata('img'));
         $directory->now += 61;
         self::assertFalse($directory->hasModelMetadata('img'));
+    }
+
+    public function testSharedCacheRecoversImageCatalogAcrossRequests(): void
+    {
+        $now = 1000;
+        $original = AiClient::getCache();
+        (new \ReflectionMethod(AiClient::class, 'setCache'))->invoke(null, $this->sharedCache($now));
+        try {
+            $text = $this->catalog('txt');
+            $empty = $this->catalog();
+            $outage = $this->directory($text, $empty, new Response(503, [], '{}'));
+            $outage->now = $now;
+            self::assertTrue($outage->hasModelMetadata('txt'));
+
+            $now += 59;
+            $duringBackoff = $this->directory();
+            $duringBackoff->now = $now;
+            self::assertTrue($duringBackoff->hasModelMetadata('txt'));
+            self::assertFalse($duringBackoff->hasModelMetadata('img'));
+
+            ++$now;
+            $recovered = $this->directory($text, $empty, $this->catalog('img'));
+            $recovered->now = $now;
+            self::assertTrue($recovered->hasModelMetadata('img'));
+
+            $now += 61;
+            $later = $this->directory();
+            $later->now = $now;
+            self::assertTrue($later->hasModelMetadata('img'));
+        } finally {
+            AiClient::setCache($original);
+        }
+    }
+
+    private function sharedCache(int &$now): CacheInterface
+    {
+        /** @var array<string, array{value: mixed, expires: int}> $entries */
+        $entries = [];
+        $cache = $this->createMock(CacheInterface::class);
+        $cache->method('get')->willReturnCallback(static function (string $key) use (&$entries, &$now) {
+            return isset($entries[$key]) && $entries[$key]['expires'] > $now ? $entries[$key]['value'] : null;
+        });
+        $cache->method('set')->willReturnCallback(static function (string $key, $value, int $ttl) use (&$entries, &$now): bool {
+            self::assertStringNotContainsString('fixture-account', $key);
+            self::assertLessThanOrEqual(64, strlen($key));
+            $entries[$key] = ['value' => $value, 'expires' => $now + $ttl];
+            return true;
+        });
+        return $cache;
     }
 
     public function testCustomAuthenticationAssignmentsAreIsolated(): void
