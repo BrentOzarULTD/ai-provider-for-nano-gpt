@@ -50,6 +50,34 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress {
             self::assertStringNotContainsString('SENTINEL', json_encode($row, JSON_THROW_ON_ERROR));
         }
 
+        public function testGenerationResultShapes(): void
+        {
+            $text = ['message' => ['content' => 'ok'], 'finish_reason' => 'stop'];
+            $tool = ['function' => ['name' => 'lookup', 'arguments' => '{}']];
+            $toolChoice = ['message' => ['content' => null, 'tool_calls' => [$tool]], 'finish_reason' => 'tool_calls'];
+            $cases = [
+                ['choices', [[]], false],
+                ['choices', [1], false],
+                ['choices', [$text, []], false],
+                ['choices', [$text], true],
+                ['choices', [$toolChoice], true],
+                ['data', [[]], false],
+                ['data', ['invalid'], false],
+                ['data', [['url' => 'https://example.org/image'], []], false],
+                ['data', [['url' => 'https://example.org/image']], true],
+                ['data', [['b64_json' => 'aW1hZ2U=']], true],
+            ];
+            foreach ($cases as [$field, $entries, $valid]) {
+                $response = new Response(200, [], json_encode([$field => $entries], JSON_THROW_ON_ERROR));
+                foreach ([false, true] as $capture) {
+                    $row = $this->record($response, null, $capture, $field === 'data' ? 'images/generations' : 'chat/completions');
+                    self::assertSame(200, $row['http_status']);
+                    self::assertSame($valid ? 'success' : 'error', $row['status']);
+                    self::assertSame($valid ? '' : 'invalid_response', $row['error_code']);
+                }
+            }
+        }
+
         /** @return array<array-key, mixed> */
         private function record(?Response $response, ?Throwable $error, bool $capture, string $path = 'chat/completions'): array
         {

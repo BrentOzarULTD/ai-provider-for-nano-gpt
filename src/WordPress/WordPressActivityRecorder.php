@@ -172,8 +172,47 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
     {
         $field = $capability === 'image' ? 'data' : 'choices';
 
-        return isset($responseData[$field])
-            && is_array($responseData[$field])
-            && $responseData[$field] !== [];
+        $entries = $responseData[$field] ?? null;
+        if (!is_array($entries) || !$entries || !array_is_list($entries)) {
+            return false;
+        }
+        foreach ($entries as $entry) {
+            if (!is_array($entry)) {
+                return false;
+            }
+            if ($capability === 'image') {
+                if (!is_string($entry['url'] ?? null) && !is_string($entry['b64_json'] ?? null)) {
+                    return false;
+                }
+            } elseif (!$this->validTextChoice($entry)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** @param array<array-key, mixed> $entry */
+    private function validTextChoice(array $entry): bool
+    {
+        $message = $entry['message'] ?? null;
+        if (
+            !is_array($message) || array_is_list($message)
+            || !in_array($entry['finish_reason'] ?? null, ['stop', 'length', 'tool_calls', 'content_filter'], true)
+        ) {
+            return false;
+        }
+        $calls = $message['tool_calls'] ?? null;
+        if (is_array($calls)) {
+            foreach ($calls as $call) {
+                if (
+                    !is_array($call) || ($message['role'] ?? null) === 'user'
+                    || ($call['type'] ?? 'function') !== 'function' || !is_array($call['function'] ?? null)
+                    || (!is_string($call['id'] ?? null) && !is_string($call['function']['name'] ?? null))
+                ) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 }
