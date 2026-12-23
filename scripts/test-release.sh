@@ -25,3 +25,10 @@ cd download
 unzip -tq "${archive}"
 unzip -q "${archive}"
 grep -Fxq ' * Version: 9.9.9' "${slug}/${slug}.php"
+
+shasum -a 256 -c "${checksum}"
+printf 'x' >> "${archive}"
+if shasum -a 256 -c "${checksum}"; then
+    echo "The sidecar verified a different archive from the modified copy." >&2
+    exit 1
+fi
