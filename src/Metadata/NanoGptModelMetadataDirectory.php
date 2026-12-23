@@ -9,6 +9,8 @@ use WordPress\AiClient\Files\Enums\FileTypeEnum;
 use WordPress\AiClient\Files\Enums\MediaOrientationEnum;
 use WordPress\AiClient\Messages\Enums\ModalityEnum;
 use WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModelMetadataDirectory;
+use WordPress\AiClient\Providers\Http\Contracts\RequestAuthenticationInterface;
+use WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication;
 use WordPress\AiClient\Providers\Http\DTO\Request;
 use WordPress\AiClient\Providers\Http\DTO\Response;
 use WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum;
@@ -27,6 +29,61 @@ use WordPress\NanoGptAiProvider\Provider\NanoGptProvider;
  */
 class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirectory
 {
+    private const IMAGE_RETRY_SECONDS = 60;
+    private bool $imagesAvailable = false;
+    private string $accountNamespace = 'unset';
+
+    public function setRequestAuthentication(RequestAuthenticationInterface $requestAuthentication): void
+    {
+        $this->accountNamespace = get_class($requestAuthentication) === ApiKeyRequestAuthentication::class
+            ? hash('sha256', $requestAuthentication->getApiKey())
+            : bin2hex(random_bytes(16));
+        parent::setRequestAuthentication($requestAuthentication);
+    }
+
+    protected function getBaseCacheKey(): string
+    {
+        // Leave room for the SDK suffix within PSR-16's guaranteed 64 characters.
+        return substr(hash('sha256', parent::getBaseCacheKey() . '_' . $this->accountNamespace), 0, 48);
+    }
+
+    protected function currentTime(): int
+    {
+        return time();
+    }
+
+    protected function getCachedKeys(): array
+    {
+        return array_merge(parent::getCachedKeys(), ['partial_models']);
+    }
+
+    /** {@inheritDoc} */
+    protected function cached(string $key, callable $callback, $ttl = null)
+    {
+        if ($key !== 'models') {
+            return parent::cached($key, $callback, $ttl);
+        }
+        $complete = $this->getCache($key);
+        if ($complete !== null) {
+            return $complete;
+        }
+        $partial = $this->getCache('partial_models');
+        if (is_array($partial) && ($partial['retry_at'] ?? 0) > $this->currentTime()) {
+            return $partial['models'];
+        }
+        $models = $callback();
+        if ($this->imagesAvailable) {
+            $this->setCache($key, $models, $ttl);
+        } else {
+            // The SDK's in-memory fallback ignores TTL, so retain the deadline too.
+            $this->setCache('partial_models', [
+                'models' => $models,
+                'retry_at' => $this->currentTime() + self::IMAGE_RETRY_SECONDS,
+            ], self::IMAGE_RETRY_SECONDS);
+        }
+        return $models;
+    }
+
     /**
      * {@inheritDoc}
      */
@@ -44,7 +101,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
         );
         ResponseUtil::throwIfNotSuccessful($textResponse);
 
-        $subscriptionIds = $this->subscriptionIdsFromTextResponse($textResponse);
+        $subscriptionIds = null;
 
         // The subscription endpoint is authoritative, but classification should
         // gracefully fall back to the detailed catalog if it is unavailable.
@@ -63,8 +120,10 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
             // Optional enrichment only; the canonical response remains usable.
         }
 
+        $subscriptionIds ??= $this->subscriptionIdsFromTextResponse($textResponse);
         $models = $this->parseTextModels($textResponse, $subscriptionIds);
 
+        $this->imagesAvailable = false;
         // An image catalog outage should not make text generation unavailable.
         try {
             $imageRequest = new Request(
@@ -76,6 +135,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
             );
             if ($imageResponse->isSuccessful()) {
                 $models = array_merge($models, $this->parseImageModels($imageResponse));
+                $this->imagesAvailable = true;
             }
         } catch (Throwable $exception) {
             // Text models are still valid and should remain available.
@@ -110,10 +170,6 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
 
             $modelId = $modelData['id'];
             $included = isset($subscriptionIds[$modelId]);
-            $subscription = $modelData['subscription'] ?? null;
-            if (!$included && is_array($subscription) && isset($subscription['included'])) {
-                $included = (bool) $subscription['included'];
-            }
 
             $family = $this->determineFamily($modelData);
             $releasedAt = $this->nullablePositiveInteger($modelData['created'] ?? null);
@@ -152,7 +208,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
      */
     protected function parseImageModels(Response $response): array
     {
-        $modelsData = $this->responseModelList($response);
+        $modelsData = $this->responseModelList($response, true);
         $models = [];
 
         foreach ($modelsData as $modelData) {
@@ -201,8 +257,16 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
      * @return list<array<string, mixed>> Model records.
      * @throws ResponseException If the response has no valid data list.
      */
-    private function responseModelList(Response $response): array
+    private function responseModelList(Response $response, bool $strict = false): array
     {
+        if ($strict) {
+            // Associative decoding also turns JSON objects with sequential numeric keys into lists.
+            $payload = json_decode($response->getBody() ?? '');
+            if (!is_object($payload) || !is_array($payload->data ?? null)) {
+                throw ResponseException::fromMissingData('Nano-GPT', 'data');
+            }
+            unset($payload);
+        }
         $data = $response->getData();
         if (!is_array($data) || !isset($data['data']) || !is_array($data['data'])) {
             throw ResponseException::fromMissingData('Nano-GPT', 'data');
@@ -210,6 +274,9 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
 
         $models = [];
         foreach ($data['data'] as $model) {
+            if ($strict && (!is_array($model) || !isset($model['id']) || !is_string($model['id']) || $model['id'] === '')) {
+                throw ResponseException::fromMissingData('Nano-GPT', 'id');
+            }
             if (is_array($model) && !array_is_list($model)) {
                 $normalizedModel = [];
                 foreach ($model as $key => $value) {
@@ -257,7 +324,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
     private function modelIdsFromResponse(Response $response): array
     {
         $ids = [];
-        foreach ($this->responseModelList($response) as $model) {
+        foreach ($this->responseModelList($response, true) as $model) {
             if (isset($model['id']) && is_string($model['id']) && $model['id'] !== '') {
                 $ids[$model['id']] = true;
             }
