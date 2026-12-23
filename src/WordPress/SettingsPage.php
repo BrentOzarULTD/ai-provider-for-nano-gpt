@@ -80,7 +80,7 @@ class SettingsPage
         $path = plugin_dir_path(self::$pluginFile) . ltrim($relativePath, '/');
         $hash = is_file($path) ? hash_file('sha256', $path) : false;
 
-        return is_string($hash) ? '2.0.0-' . substr($hash, 0, 12) : '2.0.0';
+        return is_string($hash) ? '2.0.1-' . substr($hash, 0, 12) : '2.0.1';
     }
 
     /**
