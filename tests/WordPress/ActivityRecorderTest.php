@@ -28,6 +28,8 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress {
     use WordPress\NanoGptAiProvider\WordPress\ActivitySettings;
     use WordPress\NanoGptAiProvider\WordPress\WordPressActivityRecorder;
 
+    require_once __DIR__ . '/option-functions.php';
+
     class ActivityRecorderTest extends TestCase
     {
         public function testErrorTextIsExcludedFromMetadata(): void
@@ -61,12 +63,18 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress {
                 ['choices', [$text, []], false],
                 ['choices', [$text], true],
                 ['choices', [$toolChoice], true],
+                ['data', [['b64_json' => '%%%']], false],
+                ['data', [['url' => 'not a url!']], false],
+                ['choices', [3 => $text], true],
                 ['data', [[]], false],
                 ['data', ['invalid'], false],
                 ['data', [['url' => 'https://example.org/image'], []], false],
                 ['data', [['url' => 'https://example.org/image']], true],
                 ['data', [['b64_json' => 'aW1hZ2U=']], true],
             ];
+            $data = ['choices' => [$text], 'usage' => ['total_tokens' => 'oops']];
+            $badUsage = new Response(200, [], json_encode($data, JSON_THROW_ON_ERROR));
+            self::assertSame('error', $this->record($badUsage, null, false)['status']);
             foreach ($cases as [$field, $entries, $valid]) {
                 $response = new Response(200, [], json_encode([$field => $entries], JSON_THROW_ON_ERROR));
                 foreach ([false, true] as $capture) {

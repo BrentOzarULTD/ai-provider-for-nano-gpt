@@ -14,6 +14,7 @@ class ActivityContentSanitizerTest extends TestCase
         $payload = [
             'data' => [['url' => 'HtTpS://user:SENTINEL@example.org:8443/i?sig=SENTINEL&x=2#SENTINEL']],
             'image_url' => ['url' => 'http://example.org/input#SENTINEL'],
+            'leading' => 'https://example.org/?mode=example explains the result.',
             'plain' => 'https://example.org/plain',
             'prose' => 'Visit https://example.org/plain?mode=example for help.',
         ];

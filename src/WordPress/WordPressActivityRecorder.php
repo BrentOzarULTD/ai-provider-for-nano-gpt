@@ -173,15 +173,23 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
         $field = $capability === 'image' ? 'data' : 'choices';
 
         $entries = $responseData[$field] ?? null;
-        if (!is_array($entries) || !$entries || !array_is_list($entries)) {
+        if (!is_array($entries) || !$entries) {
             return false;
         }
-        foreach ($entries as $entry) {
-            if (!is_array($entry)) {
+        $usageFields = $capability === 'image' ? ['input_tokens', 'output_tokens'] : ['prompt_tokens', 'completion_tokens'];
+        $usageFields[] = 'total_tokens';
+        foreach ($usageFields as $name) {
+            if (isset($responseData['usage'][$name]) && !is_int($responseData['usage'][$name])) {
+                return false;
+            }
+        }
+        foreach ($entries as $index => $entry) {
+            if (!is_int($index) || !is_array($entry)) {
                 return false;
             }
             if ($capability === 'image') {
-                if (!is_string($entry['url'] ?? null) && !is_string($entry['b64_json'] ?? null)) {
+                $file = is_string($entry['url'] ?? null) ? $entry['url'] : ($entry['b64_json'] ?? null);
+                if (!is_string($file) || !$this->validImageFile($file)) {
                     return false;
                 }
             } elseif (!$this->validTextChoice($entry)) {
@@ -189,6 +197,15 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
             }
         }
         return true;
+    }
+
+    private function validImageFile(string $file): bool
+    {
+        if (preg_match('~^https?://~i', $file)) {
+            return filter_var($file, FILTER_VALIDATE_URL) !== false;
+        }
+        $mime = '[a-zA-Z0-9][\w.!#$&^+-]*/[a-zA-Z0-9][\w.!#$&^+-]*(?:;[\w-]+=[\w-]+)*';
+        return (bool) preg_match('~^(?:data:(?:' . $mime . ';)?base64,)?[A-Za-z0-9+/]*={0,2}$~D', $file);
     }
 
     /** @param array<array-key, mixed> $entry */

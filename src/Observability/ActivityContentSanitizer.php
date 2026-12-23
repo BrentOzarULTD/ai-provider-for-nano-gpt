@@ -41,8 +41,8 @@ class ActivityContentSanitizer
             return self::omittedMediaLabel($value);
         }
 
-        if (is_string($value) && preg_match('~^https?://~i', $value)) {
-            $parts = parse_url($value);
+        if (is_string($value) && preg_match('~^https?://\S+$~iD', trim($value))) {
+            $parts = parse_url(trim($value));
             if (!isset($parts['host'], $parts['scheme'])) {
                 return '[invalid URL]';
             }
