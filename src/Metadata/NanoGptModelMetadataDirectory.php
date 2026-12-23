@@ -35,7 +35,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
 
     public function setRequestAuthentication(RequestAuthenticationInterface $requestAuthentication): void
     {
-        $this->accountNamespace = $requestAuthentication instanceof ApiKeyRequestAuthentication
+        $this->accountNamespace = get_class($requestAuthentication) === ApiKeyRequestAuthentication::class
             ? hash('sha256', $requestAuthentication->getApiKey())
             : bin2hex(random_bytes(16));
         parent::setRequestAuthentication($requestAuthentication);
@@ -43,7 +43,8 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
 
     protected function getBaseCacheKey(): string
     {
-        return parent::getBaseCacheKey() . '_' . $this->accountNamespace;
+        // Leave room for the SDK suffix within PSR-16's guaranteed 64 characters.
+        return substr(hash('sha256', parent::getBaseCacheKey() . '_' . $this->accountNamespace), 0, 48);
     }
 
     protected function currentTime(): int
@@ -207,7 +208,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
      */
     protected function parseImageModels(Response $response): array
     {
-        $modelsData = $this->responseModelList($response);
+        $modelsData = $this->responseModelList($response, true);
         $models = [];
 
         foreach ($modelsData as $modelData) {
@@ -256,15 +257,21 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
      * @return list<array<string, mixed>> Model records.
      * @throws ResponseException If the response has no valid data list.
      */
-    private function responseModelList(Response $response): array
+    private function responseModelList(Response $response, bool $strict = false): array
     {
         $data = $response->getData();
         if (!is_array($data) || !isset($data['data']) || !is_array($data['data'])) {
             throw ResponseException::fromMissingData('Nano-GPT', 'data');
         }
 
+        if ($strict && !array_is_list($data['data'])) {
+            throw ResponseException::fromMissingData('Nano-GPT', 'data');
+        }
         $models = [];
         foreach ($data['data'] as $model) {
+            if ($strict && (!is_array($model) || !isset($model['id']) || !is_string($model['id']) || $model['id'] === '')) {
+                throw ResponseException::fromMissingData('Nano-GPT', 'id');
+            }
             if (is_array($model) && !array_is_list($model)) {
                 $normalizedModel = [];
                 foreach ($model as $key => $value) {
@@ -312,7 +319,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
     private function modelIdsFromResponse(Response $response): array
     {
         $ids = [];
-        foreach ($this->responseModelList($response) as $model) {
+        foreach ($this->responseModelList($response, true) as $model) {
             if (isset($model['id']) && is_string($model['id']) && $model['id'] !== '') {
                 $ids[$model['id']] = true;
             }

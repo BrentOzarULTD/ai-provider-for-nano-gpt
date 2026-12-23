@@ -23,6 +23,7 @@ class CatalogDiscoveryTest extends TestCase
             ['{"data":[{"id":"txt"}]}', 200, false, true],
             ['{}', 200, true, true],
             ['{}', 503, true, true],
+            ['{"data":["bad"]}', 200, true, true],
         ];
         foreach ($cases as [$body, $status, $general, $expected]) {
             $text = $this->catalog('txt', $general);
@@ -48,6 +49,7 @@ class CatalogDiscoveryTest extends TestCase
             });
             $cache->method('set')->willReturnCallback(static function (string $key, $value) use (&$entries): bool {
                 self::assertStringNotContainsString('fixture-account', $key);
+                self::assertLessThanOrEqual(64, strlen($key));
                 $entries[$key] = $value;
                 return true;
             });
@@ -83,7 +85,8 @@ class CatalogDiscoveryTest extends TestCase
 
     public function testRetriesIncompleteImageCatalogAfterBackoff(): void
     {
-        foreach ([new Response(503, [], '{}'), new Response(200, [], '{}')] as $failed) {
+        $failures = [new Response(503, [], '{}'), new Response(200, [], '{}'), new Response(200, [], '{"data":{"error":"bad"}}')];
+        foreach ($failures as $failed) {
             $text = $this->catalog('txt');
             $empty = $this->catalog();
             $directory = $this->directory($text, $empty, $failed, $text, $empty, $this->catalog('img'));
@@ -99,6 +102,18 @@ class CatalogDiscoveryTest extends TestCase
         self::assertFalse($directory->hasModelMetadata('img'));
         $directory->now += 61;
         self::assertFalse($directory->hasModelMetadata('img'));
+    }
+
+    public function testCustomAuthenticationAssignmentsAreIsolated(): void
+    {
+        $empty = $this->catalog();
+        $directory = $this->directory($this->catalog('a'), $empty, $empty, $this->catalog('b'), $empty, $empty);
+        $custom = new class ('placeholder') extends ApiKeyRequestAuthentication {
+        };
+        $directory->setRequestAuthentication($custom);
+        self::assertTrue($directory->hasModelMetadata('a'));
+        $directory->setRequestAuthentication(clone $custom);
+        self::assertTrue($directory->hasModelMetadata('b'));
     }
 
     private function directory(Response ...$responses): TestableNanoGptModelMetadataDirectory
