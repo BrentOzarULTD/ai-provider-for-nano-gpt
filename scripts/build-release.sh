@@ -79,3 +79,7 @@ fi
 
 echo "Built ${archive_path}"
 echo "Checksum: $(cut -d ' ' -f 1 "${checksum_path}")"
+
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'archive=%s\nchecksum=%s\n' "${archive_path##*/}" "${checksum_path##*/}" >> "${GITHUB_OUTPUT}"
+fi
