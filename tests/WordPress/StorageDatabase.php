@@ -8,6 +8,8 @@ final class StorageDatabase
 {
     /** @var int|false */
     public $deleted = 0;
+    public bool $schemaExists = false;
+    public bool $missingColumn = false;
     public bool $prepareFails = false;
     public string $prefix = 'wp_';
     /** @var list<string> */
@@ -36,12 +38,44 @@ final class StorageDatabase
             throw new \RuntimeException('Expected a SQL string.');
         }
         switch ($name) {
+            case 'get_charset_collate':
+                return '';
+            case 'esc_like':
+                return addcslashes($sql, '_%');
             case 'query':
                 return $this->deleted;
             case 'get_results':
+                if (strpos($sql, 'SHOW INDEX') === 0) {
+                    $indexes = [];
+                    foreach (['PRIMARY' => 'id', 'created_at_gmt', 'status', 'model', 'source_name'] as $key => $column) {
+                        $indexes[] = (object) [
+                            'Key_name' => is_string($key) ? $key : $column,
+                            'Column_name' => $column,
+                            'Seq_in_index' => '1',
+                        ];
+                    }
+                    return $indexes;
+                }
+                if (strpos($sql, 'SHOW COLUMNS') === 0) {
+                    $fields = [];
+                    $ddl = $GLOBALS['activity_schema_sql'] ?? '';
+                    if (is_string($ddl)) {
+                        preg_match_all('/^ +([a-z_]+) ([a-z]+(?:\\([0-9]+\\))?(?: unsigned)?)/m', $ddl, $matches, PREG_SET_ORDER);
+                        foreach ($matches as $match) {
+                            if (!$this->missingColumn || $match[1] !== 'response') {
+                                $fields[] = (object) [
+                                    'Field' => $match[1],
+                                    'Type' => $match[2],
+                                    'Extra' => $match[1] === 'id' ? 'auto_increment' : '',
+                                ];
+                            }
+                        }
+                    }
+                    return $fields;
+                }
                 return $this->summaries($sql);
             case 'get_var':
-                return 50;
+                return strpos($sql, 'SHOW TABLES') === 0 ? ($this->schemaExists ? $this->prefix . 'nanogpt_ai_activity' : null) : 50;
             case 'get_row':
                 return $this->detail($sql);
             default:

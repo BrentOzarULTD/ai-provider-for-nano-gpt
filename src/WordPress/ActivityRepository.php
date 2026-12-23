@@ -17,9 +17,41 @@ class ActivityRepository
     private const DB_VERSION = '2';
     private const DB_VERSION_OPTION = 'nanogpt_activity_db_version';
 
+    /** @var array<string, bool> Installation attempts by site table in this request. */
+    private static array $attempted = [];
+
+    private const COLUMNS = [
+        'id' => "bigint(20) unsigned NOT NULL AUTO_INCREMENT",
+        'created_at_gmt' => "datetime NOT NULL",
+        'duration_ms' => "bigint(20) unsigned NOT NULL DEFAULT 0",
+        'model' => "varchar(191) NOT NULL DEFAULT ''",
+        'capability' => "varchar(32) NOT NULL DEFAULT ''",
+        'status' => "varchar(16) NOT NULL DEFAULT ''",
+        'http_status' => "smallint(5) unsigned NULL",
+        'source_type' => "varchar(32) NOT NULL DEFAULT ''",
+        'source_name' => "varchar(191) NOT NULL DEFAULT ''",
+        'source_detail' => "text NULL",
+        'request_context' => "longtext NULL",
+        'request_config' => "longtext NULL",
+        'prompt' => "longtext NULL",
+        'prompt_preview' => "varchar(191) NULL",
+        'response' => "longtext NULL",
+        'error_code' => "varchar(191) NOT NULL DEFAULT ''",
+        'error_message' => "text NULL",
+        'input_tokens' => "bigint(20) unsigned NULL",
+        'output_tokens' => "bigint(20) unsigned NULL",
+        'total_tokens' => "bigint(20) unsigned NULL",
+        'user_id' => "bigint(20) unsigned NOT NULL DEFAULT 0",
+    ];
+
+    public static function isInstalled(): bool
+    {
+        return get_option(self::DB_VERSION_OPTION, '') === self::DB_VERSION;
+    }
+
     public static function maybeInstall(): void
     {
-        if (get_option(self::DB_VERSION_OPTION, '') === self::DB_VERSION) {
+        if (self::isInstalled()) {
             return;
         }
         self::install();
@@ -27,35 +59,24 @@ class ActivityRepository
 
     public static function install(): void
     {
+        $table = self::tableName();
+        if (isset(self::$attempted[$table])) {
+            return;
+        }
+        self::$attempted[$table] = true;
         if (!function_exists('dbDelta')) {
             $root = self::wordpressRoot();
             require_once $root . 'wp-admin/includes/upgrade.php';
         }
         $wpdb = self::database();
-        $table = self::tableName();
+        $columns = [];
+        foreach (self::COLUMNS as $name => $definition) {
+            $columns[] = $name . ' ' . $definition;
+        }
+        $columnSql = implode(",\n            ", $columns);
         $charsetCollate = $wpdb->get_charset_collate();
         $sql = "CREATE TABLE {$table} (
-            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-            created_at_gmt datetime NOT NULL,
-            duration_ms bigint(20) unsigned NOT NULL DEFAULT 0,
-            model varchar(191) NOT NULL DEFAULT '',
-            capability varchar(32) NOT NULL DEFAULT '',
-            status varchar(16) NOT NULL DEFAULT '',
-            http_status smallint(5) unsigned NULL,
-            source_type varchar(32) NOT NULL DEFAULT '',
-            source_name varchar(191) NOT NULL DEFAULT '',
-            source_detail text NULL,
-            request_context longtext NULL,
-            request_config longtext NULL,
-            prompt longtext NULL,
-            prompt_preview varchar(191) NULL,
-            response longtext NULL,
-            error_code varchar(191) NOT NULL DEFAULT '',
-            error_message text NULL,
-            input_tokens bigint(20) unsigned NULL,
-            output_tokens bigint(20) unsigned NULL,
-            total_tokens bigint(20) unsigned NULL,
-            user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            {$columnSql},
             PRIMARY KEY  (id),
             KEY created_at_gmt (created_at_gmt),
             KEY status (status),
@@ -63,7 +84,52 @@ class ActivityRepository
             KEY source_name (source_name)
         ) {$charsetCollate};";
         dbDelta($sql);
-        update_option(self::DB_VERSION_OPTION, self::DB_VERSION, false);
+        if (self::schemaMatches($wpdb, $table)) {
+            update_option(self::DB_VERSION_OPTION, self::DB_VERSION, false);
+        }
+    }
+
+    private static function schemaMatches(\wpdb $wpdb, string $table): bool
+    {
+        $tableSql = $wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table));
+        $columnSql = $wpdb->prepare('SHOW COLUMNS FROM %i', $table);
+        $indexSql = $wpdb->prepare('SHOW INDEX FROM %i', $table);
+        if (!is_string($tableSql) || !is_string($columnSql) || !is_string($indexSql) || $wpdb->get_var($tableSql) !== $table) {
+            return false;
+        }
+        $fields = [];
+        foreach ($wpdb->get_results($columnSql) ?: [] as $field) {
+            if (is_object($field) && isset($field->Field, $field->Type) && is_string($field->Field) && is_string($field->Type)) {
+                $fields[$field->Field] = ['type' => $field->Type, 'extra' => $field->Extra ?? ''];
+            }
+        }
+        foreach (self::COLUMNS as $name => $definition) {
+            $type = strtolower(explode(' ', $definition . ' ', 2)[0]);
+            if (strpos($definition, ' unsigned') !== false) {
+                $type .= ' unsigned';
+            }
+            // MySQL 8 omits integer display widths. MariaDB can retain them.
+            $pattern = '/(bigint|smallint)\\(\\d+\\)/';
+            if (!isset($fields[$name]) || preg_replace($pattern, '$1', $fields[$name]['type']) !== preg_replace($pattern, '$1', $type)) {
+                return false;
+            }
+        }
+        if (($fields['id']['extra'] ?? '') !== 'auto_increment') {
+            return false;
+        }
+        $indexes = [];
+        foreach ($wpdb->get_results($indexSql) ?: [] as $index) {
+            if (is_object($index) && isset($index->Key_name, $index->Column_name) && is_string($index->Key_name)) {
+                $indexes[$index->Key_name][] = $index->Column_name;
+            }
+        }
+        foreach (['id', 'created_at_gmt', 'status', 'model', 'source_name'] as $column) {
+            $key = $column === 'id' ? 'PRIMARY' : $column;
+            if (($indexes[$key] ?? []) !== [$column]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static function uninstall(): void
@@ -89,6 +155,9 @@ class ActivityRepository
     {
         $wpdb = self::database();
         self::maybeInstall();
+        if (!self::isInstalled()) {
+            return;
+        }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Activity records are intentionally stored in the plugin table.
         $record['prompt_preview'] = ActivityContentSanitizer::preview(is_string($record['prompt'] ?? null) ? $record['prompt'] : '');
         $wpdb->insert(self::tableName(), $record);
@@ -238,6 +307,9 @@ class ActivityRepository
     {
         $wpdb = self::database();
         self::maybeInstall();
+        if (!self::isInstalled()) {
+            return;
+        }
         $cutoff = gmdate('Y-m-d H:i:s', time() - ($retentionDays * 86400));
         $deleteExpiredSql = $wpdb->prepare(
             'DELETE FROM %i WHERE created_at_gmt < %s',

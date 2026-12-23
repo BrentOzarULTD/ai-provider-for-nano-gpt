@@ -88,3 +88,26 @@ foreach ([[false, false], [true, 3], [false, 0], [false, 5]] as [$prepareFails, 
         }
     }
 }
+
+$db->prepareFails = false;
+$GLOBALS['activity_options'] = [];
+$GLOBALS['activity_migrations'] = 0;
+ActivityRepository::maybeInstall();
+ActivityRepository::maybeInstall();
+expectMigrationVersion(null);
+if (migrationCount() !== 1) {
+    throw new RuntimeException('Failed migration marked complete or retried in the same request.');
+}
+// A fresh site prefix isolates the next request's installation guard.
+$db->prefix = 'wp_retry_';
+$db->schemaExists = true;
+$db->missingColumn = true;
+ActivityRepository::maybeInstall();
+expectMigrationVersion(null);
+$db->prefix = 'wp_success_';
+$db->missingColumn = false;
+ActivityRepository::maybeInstall();
+expectMigrationVersion('2');
+$queryCount = count($db->queries);
+ActivityRepository::maybeInstall();
+PHPUnit\Framework\Assert::assertCount($queryCount, $db->queries);

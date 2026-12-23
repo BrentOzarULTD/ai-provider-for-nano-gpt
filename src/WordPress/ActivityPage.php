@@ -100,6 +100,16 @@ class ActivityPage
         if (!current_user_can('manage_options')) {
             wp_die(esc_html__('You are not allowed to manage these settings.', 'modeltrestle-ai-connector-for-nano-gpt'));
         }
+        ActivityRepository::maybeInstall();
+        if (!ActivityRepository::isInstalled()) {
+            echo '<div class="notice notice-error"><p>'
+                . esc_html__(
+                    'Activity storage is unavailable. Check database table creation and update permissions, then reload this page.',
+                    'modeltrestle-ai-connector-for-nano-gpt'
+                )
+                . '</p></div>';
+            return;
+        }
         $filters = self::filters();
         $page = self::currentPage();
         $repository = new ActivityRepository();

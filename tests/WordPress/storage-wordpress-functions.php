@@ -92,3 +92,33 @@ function wp_safe_redirect(string $url): bool
 {
     throw new UnexpectedValueException($url);
 }
+
+function dbDelta(string $sql): void
+{
+    $GLOBALS['activity_migrations'] = migrationCount() + 1;
+    $GLOBALS['activity_schema_sql'] = $sql;
+}
+
+function update_option(string $option, string $value, bool $autoload): bool
+{
+    $options = $GLOBALS['activity_options'] ?? [];
+    if (!is_array($options)) {
+        throw new LogicException('Missing fixture options.');
+    }
+    $options[$option] = $value;
+    $GLOBALS['activity_options'] = $options;
+    return true;
+}
+
+function migrationCount(): int
+{
+    $count = $GLOBALS['activity_migrations'] ?? 0;
+    return is_int($count) ? $count : 0;
+}
+
+function expectMigrationVersion(?string $expected): void
+{
+    if (get_option('nanogpt_activity_db_version', null) !== $expected) {
+        throw new RuntimeException('Unexpected migration version.');
+    }
+}
