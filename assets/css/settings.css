@@ -1,0 +1,172 @@
+.nanogpt-model-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin: 20px 0 12px;
+	max-width: 1200px;
+}
+
+.nanogpt-model-filters label {
+	display: flex;
+	flex: 1 1 150px;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.nanogpt-model-filters label:first-child {
+	flex-basis: 260px;
+}
+
+.nanogpt-model-filters label span {
+	font-weight: 600;
+}
+
+.nanogpt-model-filters [data-nanogpt-reset-filters] {
+	align-self: flex-end;
+}
+
+.nanogpt-model-count {
+	margin: 8px 0;
+}
+
+.nanogpt-model-table-wrap {
+	max-width: 1400px;
+	overflow-x: auto;
+}
+
+.nanogpt-model-table {
+	min-width: 1000px;
+}
+
+.nanogpt-model-table th,
+.nanogpt-model-table td {
+	vertical-align: middle;
+}
+
+.nanogpt-model-table thead th:nth-child(-n+3),
+.nanogpt-model-table .nanogpt-default-choice {
+	text-align: center;
+	width: 74px;
+}
+
+.nanogpt-model-table th[scope="row"] {
+	min-width: 280px;
+}
+
+.nanogpt-model-table th[scope="row"] code {
+	display: block;
+	font-size: 11px;
+	font-weight: 400;
+	margin-top: 3px;
+	max-width: 360px;
+	overflow-wrap: anywhere;
+}
+
+.nanogpt-model-table .button-link {
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.nanogpt-model-table .button-link:focus,
+.nanogpt-model-table .button-link:hover {
+	text-decoration: underline;
+}
+
+.nanogpt-default-row th,
+.nanogpt-default-row td {
+	background: #f0f6fc;
+}
+
+.nanogpt-activity-filters {
+	align-items: flex-end;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin: 14px 0;
+}
+
+.nanogpt-activity-filters label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.nanogpt-activity-filters label span {
+	font-weight: 600;
+}
+
+.nanogpt-activity-table-wrap {
+	max-width: 1600px;
+	overflow-x: auto;
+}
+
+.nanogpt-activity-table {
+	min-width: 1100px;
+}
+
+.nanogpt-activity-table td,
+.nanogpt-activity-table th {
+	vertical-align: top;
+}
+
+.nanogpt-activity-table td:nth-child(1),
+.nanogpt-activity-table td:nth-child(5),
+.nanogpt-activity-table td:nth-child(6) {
+	white-space: nowrap;
+}
+
+.nanogpt-activity-table td:nth-child(2) .description {
+	display: block;
+}
+
+.nanogpt-activity-preview {
+	max-width: 280px;
+	overflow-wrap: anywhere;
+}
+
+.nanogpt-status {
+	border-radius: 10px;
+	display: inline-block;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 20px;
+	padding: 0 9px;
+}
+
+.nanogpt-status-success {
+	background: #edfaef;
+	color: #116329;
+}
+
+.nanogpt-status-error {
+	background: #fcf0f1;
+	color: #8a2424;
+}
+
+.nanogpt-activity-table details {
+	min-width: 90px;
+}
+
+.nanogpt-activity-table details[open] {
+	min-width: 520px;
+}
+
+.nanogpt-activity-detail {
+	margin: 12px 0;
+}
+
+.nanogpt-activity-detail h4 {
+	margin: 0 0 4px;
+}
+
+.nanogpt-activity-detail pre {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 2px;
+	margin: 0;
+	max-height: 360px;
+	max-width: 800px;
+	overflow: auto;
+	padding: 10px;
+	white-space: pre-wrap;
+}

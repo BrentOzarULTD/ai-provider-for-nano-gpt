@@ -1,8 +1,7 @@
 name: Deploy to WordPress.org
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
 
 jobs:
   deploy:
@@ -17,4 +16,4 @@ jobs:
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
-          SLUG: ai-provider-for-openrouter
+          SLUG: modeltrestle-ai-connector-for-nano-gpt
