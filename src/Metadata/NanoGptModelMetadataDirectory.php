@@ -29,6 +29,8 @@ use WordPress\NanoGptAiProvider\Provider\NanoGptProvider;
  */
 class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirectory
 {
+    private const IMAGE_RETRY_SECONDS = 60;
+    private bool $imagesAvailable = false;
     private string $accountNamespace = 'unset';
 
     public function setRequestAuthentication(RequestAuthenticationInterface $requestAuthentication): void
@@ -42,6 +44,43 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
     protected function getBaseCacheKey(): string
     {
         return parent::getBaseCacheKey() . '_' . $this->accountNamespace;
+    }
+
+    protected function currentTime(): int
+    {
+        return time();
+    }
+
+    protected function getCachedKeys(): array
+    {
+        return array_merge(parent::getCachedKeys(), ['partial_models']);
+    }
+
+    /** {@inheritDoc} */
+    protected function cached(string $key, callable $callback, $ttl = null)
+    {
+        if ($key !== 'models') {
+            return parent::cached($key, $callback, $ttl);
+        }
+        $complete = $this->getCache($key);
+        if ($complete !== null) {
+            return $complete;
+        }
+        $partial = $this->getCache('partial_models');
+        if (is_array($partial) && ($partial['retry_at'] ?? 0) > $this->currentTime()) {
+            return $partial['models'];
+        }
+        $models = $callback();
+        if ($this->imagesAvailable) {
+            $this->setCache($key, $models, $ttl);
+        } else {
+            // The SDK's in-memory fallback ignores TTL, so retain the deadline too.
+            $this->setCache('partial_models', [
+                'models' => $models,
+                'retry_at' => $this->currentTime() + self::IMAGE_RETRY_SECONDS,
+            ], self::IMAGE_RETRY_SECONDS);
+        }
+        return $models;
     }
 
     /**
@@ -83,6 +122,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
         $subscriptionIds ??= $this->subscriptionIdsFromTextResponse($textResponse);
         $models = $this->parseTextModels($textResponse, $subscriptionIds);
 
+        $this->imagesAvailable = false;
         // An image catalog outage should not make text generation unavailable.
         try {
             $imageRequest = new Request(
@@ -94,6 +134,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
             );
             if ($imageResponse->isSuccessful()) {
                 $models = array_merge($models, $this->parseImageModels($imageResponse));
+                $this->imagesAvailable = true;
             }
         } catch (Throwable $exception) {
             // Text models are still valid and should remain available.

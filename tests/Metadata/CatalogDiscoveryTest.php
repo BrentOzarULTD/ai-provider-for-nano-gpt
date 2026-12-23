@@ -81,6 +81,26 @@ class CatalogDiscoveryTest extends TestCase
         }
     }
 
+    public function testRetriesIncompleteImageCatalogAfterBackoff(): void
+    {
+        foreach ([new Response(503, [], '{}'), new Response(200, [], '{}')] as $failed) {
+            $text = $this->catalog('txt');
+            $empty = $this->catalog();
+            $directory = $this->directory($text, $empty, $failed, $text, $empty, $this->catalog('img'));
+            self::assertTrue($directory->hasModelMetadata('txt'));
+            self::assertFalse($directory->hasModelMetadata('img'));
+            $directory->now += 61;
+            self::assertTrue($directory->hasModelMetadata('img'));
+            $directory->now += 61;
+            self::assertTrue($directory->hasModelMetadata('img'));
+        }
+
+        $directory = $this->directory($this->catalog('txt'), $this->catalog(), $this->catalog());
+        self::assertFalse($directory->hasModelMetadata('img'));
+        $directory->now += 61;
+        self::assertFalse($directory->hasModelMetadata('img'));
+    }
+
     private function directory(Response ...$responses): TestableNanoGptModelMetadataDirectory
     {
         $transport = $this->createMock(HttpTransporterInterface::class);

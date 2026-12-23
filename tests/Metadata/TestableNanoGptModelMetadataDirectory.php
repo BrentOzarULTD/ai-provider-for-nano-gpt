@@ -10,6 +10,13 @@ use WordPress\NanoGptAiProvider\Metadata\NanoGptModelMetadataDirectory;
 
 class TestableNanoGptModelMetadataDirectory extends NanoGptModelMetadataDirectory
 {
+    public int $now = 1000;
+
+    protected function currentTime(): int
+    {
+        return $this->now;
+    }
+
     /**
      * @param array<string, bool> $subscriptionIds Included IDs.
      * @return list<NanoGptModelMetadata> Models.
