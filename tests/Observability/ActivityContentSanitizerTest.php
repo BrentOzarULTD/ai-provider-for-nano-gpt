@@ -9,6 +9,21 @@ use WordPress\NanoGptAiProvider\Observability\ActivityContentSanitizer;
 
 class ActivityContentSanitizerTest extends TestCase
 {
+    public function testAbsoluteUrlsDropCredentialsQueryAndFragment(): void
+    {
+        $payload = [
+            'data' => [['url' => 'HtTpS://user:SENTINEL@example.org:8443/i?sig=SENTINEL&x=2#SENTINEL']],
+            'image_url' => ['url' => 'http://example.org/input#SENTINEL'],
+            'plain' => 'https://example.org/plain',
+            'prose' => 'Visit https://example.org/plain?mode=example for help.',
+        ];
+        $encoded = ActivityContentSanitizer::encode($payload);
+        self::assertStringNotContainsString('SENTINEL', $encoded);
+        $payload['data'][0]['url'] = 'https://example.org:8443/i';
+        $payload['image_url']['url'] = 'http://example.org/input';
+        self::assertSame($payload, json_decode($encoded, true));
+    }
+
     public function testRedactsSecretsAndOmitsInlineMedia(): void
     {
         $encoded = ActivityContentSanitizer::encode([
