@@ -792,7 +792,6 @@ class SettingsPage
             wp_die(esc_html__('Invalid model selection.', 'modeltrestle-ai-connector-for-nano-gpt'));
         }
 
-        $modelId = sanitize_text_field($modelId);
         // phpcs:enable WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
         return $modelId;

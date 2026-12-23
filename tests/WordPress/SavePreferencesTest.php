@@ -7,12 +7,14 @@ namespace WordPress\NanoGptAiProvider\WordPress {
 
     function update_option(string $name, string $value, ?bool $autoload = null): bool
     {
+        ++TestOptions::$writes;
         TestOptions::$values[$name] = $value;
         return true;
     }
 
     function delete_option(string $name): bool
     {
+        ++TestOptions::$writes;
         unset(TestOptions::$values[$name]);
         return true;
     }
@@ -60,11 +62,13 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress {
                 DefaultModelPreferences::IMAGE_OPTION => 'image',
             ];
             foreach (['gone', 'txt'] as $invalid) {
+                TestOptions::$writes = 0;
                 TestOptions::$values = $initial;
                 try {
                     $this->submit(['nanogpt_text_model' => 'txt', 'nanogpt_vision_model' => '', 'nanogpt_image_model' => $invalid]);
                     self::fail('Invalid image preference accepted.');
                 } catch (\DomainException $exception) {
+                    self::assertSame(0, TestOptions::$writes);
                     self::assertSame($initial, TestOptions::$values);
                 }
             }
@@ -88,11 +92,13 @@ namespace WordPress\NanoGptAiProvider\Tests\WordPress {
         {
             foreach ([['bad'], '<b></b>', null] as $malformed) {
                 $initial = [DefaultModelPreferences::IMAGE_OPTION => 'old'];
+                TestOptions::$writes = 0;
                 TestOptions::$values = $initial;
                 try {
                     $this->submit(['nanogpt_text_model' => 'txt', 'nanogpt_image_model' => $malformed]);
                     self::fail('Malformed selection accepted.');
                 } catch (\DomainException $exception) {
+                    self::assertSame(0, TestOptions::$writes);
                     self::assertSame($initial, TestOptions::$values);
                 }
             }
