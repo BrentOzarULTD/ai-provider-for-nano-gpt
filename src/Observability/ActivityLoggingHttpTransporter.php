@@ -56,7 +56,7 @@ class ActivityLoggingHttpTransporter implements HttpTransporterInterface
 
     private function isGenerationRequest(Request $request): bool
     {
-        $parts = self::urlParts($request->getUri());
+        $parts = ActivityUrl::parts($request->getUri());
         $host = isset($parts['host']) && is_string($parts['host']) ? strtolower($parts['host']) : '';
         $path = isset($parts['path']) && is_string($parts['path']) ? $parts['path'] : '';
         if ($host !== 'nano-gpt.com' || strpos($path, '/api/v1/') === false) {
@@ -67,22 +67,6 @@ class ActivityLoggingHttpTransporter implements HttpTransporterInterface
             || substr($path, -19) === '/images/generations';
     }
 
-    /**
-     * Uses WordPress URL parsing while retaining Composer-library compatibility.
-     *
-     * @return array<string, mixed> Parsed URL components.
-     */
-    private static function urlParts(string $url): array
-    {
-        if (function_exists('wp_parse_url')) {
-            $parts = wp_parse_url($url);
-        } else {
-            // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Standalone Composer fallback.
-            $parts = parse_url($url);
-        }
-
-        return is_array($parts) ? $parts : [];
-    }
 
     private function recordSafely(
         Request $request,

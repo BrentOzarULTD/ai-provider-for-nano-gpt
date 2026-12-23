@@ -9,6 +9,7 @@ use WordPress\AiClient\Providers\Http\DTO\Request;
 use WordPress\AiClient\Providers\Http\DTO\Response;
 use WordPress\NanoGptAiProvider\Observability\ActivityContentSanitizer;
 use WordPress\NanoGptAiProvider\Observability\ActivityRecorderInterface;
+use WordPress\NanoGptAiProvider\Observability\ActivityUrl;
 
 /**
  * Converts Nano-GPT requests and responses into privacy-aware local records.
@@ -37,7 +38,7 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
     ): void {
         $requestData = $this->decodeJson($request->getBody());
         $responseData = $response === null ? [] : $this->decodeJson($response->getBody());
-        $urlParts = self::urlParts($request->getUri());
+        $urlParts = ActivityUrl::parts($request->getUri());
         $path = isset($urlParts['path']) && is_string($urlParts['path']) ? $urlParts['path'] : '';
         $capability = substr($path, -19)
             === '/images/generations'
@@ -100,22 +101,6 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
         ]);
     }
 
-    /**
-     * Uses WordPress URL parsing while retaining Composer-library compatibility.
-     *
-     * @return array<string, mixed> Parsed URL components.
-     */
-    private static function urlParts(string $url): array
-    {
-        if (function_exists('wp_parse_url')) {
-            $parts = wp_parse_url($url);
-        } else {
-            // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Standalone Composer fallback.
-            $parts = parse_url($url);
-        }
-
-        return is_array($parts) ? $parts : [];
-    }
 
     /**
      * @return array<string, mixed>

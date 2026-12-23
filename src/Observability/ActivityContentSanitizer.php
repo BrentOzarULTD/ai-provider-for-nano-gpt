@@ -42,12 +42,13 @@ class ActivityContentSanitizer
         }
 
         if (is_string($value) && preg_match('~^https?://\S+$~iD', trim($value))) {
-            $parts = parse_url(trim($value));
-            if (!isset($parts['host'], $parts['scheme'])) {
+            $parts = ActivityUrl::parts(trim($value));
+            if (!is_string($parts['host'] ?? null) || !is_string($parts['scheme'] ?? null)) {
                 return '[invalid URL]';
             }
             return strtolower($parts['scheme']) . '://' . $parts['host']
-                . (isset($parts['port']) ? ':' . $parts['port'] : '') . ($parts['path'] ?? '');
+                . (is_int($parts['port'] ?? null) ? ':' . $parts['port'] : '')
+                . (is_string($parts['path'] ?? null) ? $parts['path'] : '');
         }
 
         return $value;
