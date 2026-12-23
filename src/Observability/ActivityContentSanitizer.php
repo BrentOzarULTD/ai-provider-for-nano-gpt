@@ -71,8 +71,70 @@ class ActivityContentSanitizer
             return $json;
         }
 
-        return substr($json, 0, self::MAX_JSON_BYTES)
-            . "\n[truncated after " . self::MAX_JSON_BYTES . ' bytes]';
+        $strings = [];
+        self::collectStrings(json_decode($json, true), $strings);
+        $text = $strings ? implode(' ', $strings) : $json;
+        $low = 0;
+        $high = min(strlen($text), self::MAX_JSON_BYTES);
+        $bounded = '';
+        while ($low <= $high) {
+            $length = intdiv($low + $high, 2);
+            $end = $length;
+            while ($end > 0 && isset($text[$end]) && (ord($text[$end]) & 0xc0) === 0x80) {
+                --$end;
+            }
+            $candidate = json_encode([
+                'truncated' => true,
+                'preview' => substr($text, 0, $end),
+            ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            if (strlen($candidate) <= self::MAX_JSON_BYTES) {
+                $bounded = $candidate;
+                $low = $length + 1;
+            } else {
+                $high = $length - 1;
+            }
+        }
+        return $bounded;
+    }
+
+    public static function preview(string $json): string
+    {
+        if ($json === '' || $json === '[]') {
+            return '—';
+        }
+        $decoded = json_decode($json, true);
+        $strings = [];
+        self::collectStrings($decoded, $strings);
+        $preview = trim(implode(' ', $strings));
+        if ($preview === '') {
+            return '—';
+        }
+
+        preg_match('/^.{0,141}/us', $preview, $matches);
+        $prefix = $matches[0] ?? '';
+        if (function_exists('mb_strimwidth')) {
+            $prefix = mb_strimwidth($prefix, 0, 140, '…');
+        }
+        preg_match('/^.{0,140}/us', $prefix, $matches);
+        return $matches[0] ?? '';
+    }
+
+    /**
+     * @param mixed $value Value.
+     * @param list<string> $strings Strings.
+     */
+    private static function collectStrings($value, array &$strings): void
+    {
+        if (is_string($value)) {
+            $strings[] = $value;
+            return;
+        }
+        if (!is_array($value)) {
+            return;
+        }
+        foreach ($value as $item) {
+            self::collectStrings($item, $strings);
+        }
     }
 
     private static function isSecretKey(string $key): bool
