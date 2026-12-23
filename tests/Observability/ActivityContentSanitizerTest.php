@@ -25,6 +25,11 @@ class ActivityContentSanitizerTest extends TestCase
         self::assertSame($payload, json_decode($encoded, true));
     }
 
+    public function testOmitsMimeLessInlineImageUrls(): void
+    {
+        self::assertStringNotContainsString('aW1hZ2U=', ActivityContentSanitizer::encode(['url' => 'data:;base64,aW1hZ2U=']));
+    }
+
     public function testRedactsSecretsAndOmitsInlineMedia(): void
     {
         $encoded = ActivityContentSanitizer::encode([

@@ -37,7 +37,7 @@ class ActivityContentSanitizer
             return $sanitized;
         }
 
-        if (is_string($value) && preg_match('/^data:[^;]+;base64,/i', $value)) {
+        if (is_string($value) && preg_match('/^data:(?:[^,]*;)?base64,/i', $value)) {
             return self::omittedMediaLabel($value);
         }
 

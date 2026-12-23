@@ -191,7 +191,7 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
             return filter_var($file, FILTER_VALIDATE_URL) !== false;
         }
         $mime = '[a-zA-Z0-9][\w.!#$&^+-]*/[a-zA-Z0-9][\w.!#$&^+-]*(?:;[\w-]+=[\w-]+)*';
-        return (bool) preg_match('~^(?:data:(?:' . $mime . ';)?base64,)?[A-Za-z0-9+/]*={0,2}$~D', $file);
+        return (bool) preg_match('~^(?:data:(?:(?:' . $mime . ')?;)?base64,)?[A-Za-z0-9+/]*={0,2}$~D', $file);
     }
 
     /** @param array<array-key, mixed> $entry */
