@@ -259,14 +259,19 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
      */
     private function responseModelList(Response $response, bool $strict = false): array
     {
+        if ($strict) {
+            // Associative decoding also turns JSON objects with sequential numeric keys into lists.
+            $payload = json_decode($response->getBody() ?? '');
+            if (!is_object($payload) || !is_array($payload->data ?? null)) {
+                throw ResponseException::fromMissingData('Nano-GPT', 'data');
+            }
+            unset($payload);
+        }
         $data = $response->getData();
         if (!is_array($data) || !isset($data['data']) || !is_array($data['data'])) {
             throw ResponseException::fromMissingData('Nano-GPT', 'data');
         }
 
-        if ($strict && !array_is_list($data['data'])) {
-            throw ResponseException::fromMissingData('Nano-GPT', 'data');
-        }
         $models = [];
         foreach ($data['data'] as $model) {
             if ($strict && (!is_array($model) || !isset($model['id']) || !is_string($model['id']) || $model['id'] === '')) {

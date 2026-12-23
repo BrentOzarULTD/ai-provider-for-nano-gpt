@@ -23,6 +23,7 @@ class CatalogDiscoveryTest extends TestCase
             ['{"data":[{"id":"txt"}]}', 200, false, true],
             ['{}', 200, true, true],
             ['{}', 503, true, true],
+            ['{"data":{}}', 200, true, true],
             ['{"data":["bad"]}', 200, true, true],
         ];
         foreach ($cases as [$body, $status, $general, $expected]) {
@@ -86,6 +87,7 @@ class CatalogDiscoveryTest extends TestCase
     public function testRetriesIncompleteImageCatalogAfterBackoff(): void
     {
         $failures = [new Response(503, [], '{}'), new Response(200, [], '{}'), new Response(200, [], '{"data":{"error":"bad"}}')];
+        $failures[] = new Response(200, [], '{"data":{}}');
         foreach ($failures as $failed) {
             $text = $this->catalog('txt');
             $empty = $this->catalog();
