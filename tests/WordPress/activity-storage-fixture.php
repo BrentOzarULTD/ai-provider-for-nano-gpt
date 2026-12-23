@@ -104,6 +104,15 @@ $db->schemaExists = true;
 $db->missingColumn = true;
 ActivityRepository::maybeInstall();
 expectMigrationVersion(null);
+ob_start();
+ActivityPage::render();
+$outage = (string) ob_get_clean();
+foreach (['Activity storage is unavailable', 'nanogpt_activity_content', 'nanogpt_clear_activity'] as $expected) {
+    PHPUnit\Framework\Assert::assertStringContainsString($expected, $outage);
+}
+(new ActivityRepository())->prune(7, 500);
+PHPUnit\Framework\Assert::assertContains('DELETE FROM %i WHERE created_at_gmt < %s', $db->queries);
+PHPUnit\Framework\Assert::assertContains('DELETE FROM %i WHERE id < %d', $db->queries);
 $db->prefix = 'wp_invalid_null_';
 $db->missingColumn = false;
 $db->wrongNullability = true;

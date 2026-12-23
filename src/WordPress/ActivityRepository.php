@@ -89,7 +89,7 @@ class ActivityRepository
         }
     }
 
-    private static function schemaMatches(\wpdb $wpdb, string $table): bool
+    private static function schemaMatches(\wpdb $wpdb, string $table, bool $legacy = false): bool
     {
         $existing = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
         if (!is_string($existing)) {
@@ -102,6 +102,9 @@ class ActivityRepository
             }
         }
         foreach (self::COLUMNS as $name => $definition) {
+            if ($legacy && $name === 'prompt_preview') {
+                continue;
+            }
             $type = strtolower(explode(' ', $definition . ' ', 2)[0]);
             if (strpos($definition, ' unsigned') !== false) {
                 $type .= ' unsigned';
@@ -306,7 +309,7 @@ class ActivityRepository
     {
         $wpdb = self::database();
         self::maybeInstall();
-        if (!self::isInstalled()) {
+        if (!self::isInstalled() && !self::schemaMatches($wpdb, self::tableName(), true)) {
             return;
         }
         $cutoff = gmdate('Y-m-d H:i:s', time() - ($retentionDays * 86400));

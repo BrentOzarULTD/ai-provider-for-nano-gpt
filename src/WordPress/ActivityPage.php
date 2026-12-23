@@ -108,6 +108,9 @@ class ActivityPage
                     'modeltrestle-ai-connector-for-nano-gpt'
                 )
                 . '</p></div>';
+            self::renderNotices();
+            self::renderSettings();
+            self::renderClearButton();
             return;
         }
         $filters = self::filters();
@@ -144,7 +147,9 @@ class ActivityPage
         );
         self::renderTable($results['items'], $listUrl);
         self::renderPagination($results['total'], $page, $filters);
-        self::renderClearButton($results['total']);
+        if ($results['total'] > 0) {
+            self::renderClearButton();
+        }
     }
 
     private static function renderNotices(): void
@@ -465,11 +470,8 @@ class ActivityPage
         }
     }
 
-    private static function renderClearButton(int $total): void
+    private static function renderClearButton(): void
     {
-        if ($total < 1) {
-            return;
-        }
         $confirmation = __('Permanently clear the Nano-GPT activity log?', 'modeltrestle-ai-connector-for-nano-gpt');
         ?>
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">

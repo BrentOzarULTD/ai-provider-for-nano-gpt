@@ -122,3 +122,18 @@ function expectMigrationVersion(?string $expected): void
         throw new RuntimeException('Unexpected migration version.');
     }
 }
+
+function wp_nonce_field(string $action): void
+{
+    echo esc_html($action);
+}
+
+function checked(bool $checked): void
+{
+    echo $checked ? 'checked' : '';
+}
+
+function submit_button(string $text): void
+{
+    echo esc_html($text);
+}

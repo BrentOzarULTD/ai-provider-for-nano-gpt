@@ -64,7 +64,7 @@ final class StorageDatabase
                         $pattern = '/^ +([a-z_]+) ([a-z]+(?:\\([0-9]+\\))?(?: unsigned)?) (NOT NULL|NULL)/m';
                         preg_match_all($pattern, $ddl, $matches, PREG_SET_ORDER);
                         foreach ($matches as $match) {
-                            if (!$this->missingColumn || $match[1] !== 'response') {
+                            if (!$this->missingColumn || $match[1] !== 'prompt_preview') {
                                 $notNull = $match[3] === 'NOT NULL' || ($this->wrongNullability && $match[1] === 'input_tokens');
                                 $fields[] = (object) [
                                     'Field' => $match[1],
