@@ -53,13 +53,7 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
         $isError = $error !== null
             || ($response !== null && !$response->isSuccessful())
             || $invalidResponse;
-        $errorDetails = $this->errorDetails($responseData, $error, $httpStatus);
-        if ($invalidResponse && $errorDetails['message'] === '') {
-            $errorDetails = [
-                'code' => 'invalid_response',
-                'message' => 'Nano-GPT returned a successful HTTP status without generation results.',
-            ];
-        }
+        $errorDetails = $this->errorDetails($error, $invalidResponse, $isError);
         $context = ActivityContextDetector::detect();
         $usage = isset($responseData['usage']) && is_array($responseData['usage'])
             ? $responseData['usage']
@@ -147,29 +141,20 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
     }
 
     /**
-     * @param array<string, mixed> $responseData Response data.
      * @return array{code: string, message: string}
      */
-    private function errorDetails(array $responseData, ?Throwable $error, ?int $httpStatus): array
+    private function errorDetails(?Throwable $error, bool $invalidResponse, bool $isError): array
     {
-        $code = $httpStatus === null ? '' : (string) $httpStatus;
-        $message = $error === null ? '' : $error->getMessage();
-        $apiError = $responseData['error'] ?? null;
-        if (is_array($apiError)) {
-            if (isset($apiError['code']) && is_scalar($apiError['code'])) {
-                $code = (string) $apiError['code'];
-            }
-            if (isset($apiError['message']) && is_string($apiError['message'])) {
-                $message = $apiError['message'];
-            }
-        } elseif (is_string($apiError)) {
-            $message = $apiError;
+        if ($error !== null) {
+            return ['code' => 'transport_error', 'message' => 'The Nano-GPT request failed.'];
         }
-
-        return [
-            'code' => sanitize_text_field($code),
-            'message' => sanitize_textarea_field($message),
-        ];
+        if ($invalidResponse) {
+            return ['code' => 'invalid_response', 'message' => 'Nano-GPT returned an invalid generation response.'];
+        }
+        if ($isError) {
+            return ['code' => 'http_error', 'message' => 'Nano-GPT returned an unsuccessful HTTP status.'];
+        }
+        return ['code' => '', 'message' => ''];
     }
 
     /**
