@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace WordPress\NanoGptAiProvider\Tests\Metadata;
 
 use PHPUnit\Framework\TestCase;
+use Psr\SimpleCache\CacheInterface;
+use WordPress\AiClient\AiClient;
 use WordPress\AiClient\Providers\Http\Contracts\HttpTransporterInterface;
 use WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication;
 use WordPress\AiClient\Providers\Http\DTO\Response;
+use WordPress\AiClient\Providers\Http\Exception\ClientException;
 use WordPress\NanoGptAiProvider\Metadata\NanoGptModelMetadata;
 
 class CatalogDiscoveryTest extends TestCase
@@ -28,6 +31,53 @@ class CatalogDiscoveryTest extends TestCase
             self::assertInstanceOf(NanoGptModelMetadata::class, $model);
             self::assertSame($expected, $model->isSubscriptionIncluded());
             self::assertStringContainsString($expected ? 'Subscription-included' : 'Paid', $model->getName());
+        }
+    }
+
+    public function testAccountSwitchIsolatesLocalAndSharedCaches(): void
+    {
+        foreach ([false, true] as $shared) {
+            /** @var array<string, mixed> $entries */
+            $entries = [];
+            $cache = $this->createMock(CacheInterface::class);
+            $cache->method('has')->willReturnCallback(static function (string $key) use (&$entries): bool {
+                return isset($entries[$key]);
+            });
+            $cache->method('get')->willReturnCallback(static function (string $key) use (&$entries) {
+                return $entries[$key] ?? null;
+            });
+            $cache->method('set')->willReturnCallback(static function (string $key, $value) use (&$entries): bool {
+                self::assertStringNotContainsString('fixture-account', $key);
+                $entries[$key] = $value;
+                return true;
+            });
+            $original = AiClient::getCache();
+            // WordPress scopes PSR interfaces in its bundled copy of the client.
+            $setter = new \ReflectionMethod(AiClient::class, 'setCache');
+            $setter->invoke(null, $shared ? $cache : null);
+            try {
+                $empty = $this->catalog();
+                $failure = new Response(401, [], '{}');
+                $directory = $shared
+                    ? $this->directory($this->catalog('a'), $empty, $empty)
+                    : $this->directory($this->catalog('a'), $empty, $empty, $this->catalog('b'), $empty, $empty, $failure);
+                self::assertTrue($directory->hasModelMetadata('a'));
+                if ($shared) {
+                    $directory = $this->directory($this->catalog('b'), $empty, $empty, $failure);
+                }
+                self::assertTrue($directory->hasModelMetadata('a'));
+                $directory->setRequestAuthentication(new ApiKeyRequestAuthentication('fixture-account-B'));
+                self::assertSame('b', $directory->listModelMetadata()[0]->getId());
+                $directory->setRequestAuthentication(new ApiKeyRequestAuthentication('fixture-account-rejected'));
+                try {
+                    $directory->listModelMetadata();
+                    self::fail('Rejected account reused cached models.');
+                } catch (ClientException $error) {
+                    self::assertNotSame('', $error->getMessage());
+                }
+            } finally {
+                AiClient::setCache($original);
+            }
         }
     }
 

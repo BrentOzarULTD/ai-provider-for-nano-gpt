@@ -9,6 +9,8 @@ use WordPress\AiClient\Files\Enums\FileTypeEnum;
 use WordPress\AiClient\Files\Enums\MediaOrientationEnum;
 use WordPress\AiClient\Messages\Enums\ModalityEnum;
 use WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModelMetadataDirectory;
+use WordPress\AiClient\Providers\Http\Contracts\RequestAuthenticationInterface;
+use WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication;
 use WordPress\AiClient\Providers\Http\DTO\Request;
 use WordPress\AiClient\Providers\Http\DTO\Response;
 use WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum;
@@ -27,6 +29,21 @@ use WordPress\NanoGptAiProvider\Provider\NanoGptProvider;
  */
 class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirectory
 {
+    private string $accountNamespace = 'unset';
+
+    public function setRequestAuthentication(RequestAuthenticationInterface $requestAuthentication): void
+    {
+        $this->accountNamespace = $requestAuthentication instanceof ApiKeyRequestAuthentication
+            ? hash('sha256', $requestAuthentication->getApiKey())
+            : bin2hex(random_bytes(16));
+        parent::setRequestAuthentication($requestAuthentication);
+    }
+
+    protected function getBaseCacheKey(): string
+    {
+        return parent::getBaseCacheKey() . '_' . $this->accountNamespace;
+    }
+
     /**
      * {@inheritDoc}
      */
