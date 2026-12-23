@@ -17,6 +17,7 @@ class ActivityContentSanitizerTest extends TestCase
             $encoded = ActivityContentSanitizer::encode($value);
             self::assertLessThanOrEqual(200000, strlen($encoded));
             $decoded = json_decode($encoded, true, 512, JSON_THROW_ON_ERROR);
+            self::assertIsArray($decoded);
             self::assertTrue($decoded['truncated']);
             self::assertNotSame('', $decoded['preview']);
             self::assertStringNotContainsString('SENTINEL', $encoded);
