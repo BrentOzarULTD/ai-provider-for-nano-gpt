@@ -12,6 +12,7 @@ use WordPress\NanoGptAiProvider\Observability\ActivityRecorderInterface;
 
 class FakeActivityRecorder implements ActivityRecorderInterface
 {
+    public bool $throwOnEnablement = false;
     public bool $enabled = true;
     public bool $throwOnRecord = false;
 
@@ -20,6 +21,9 @@ class FakeActivityRecorder implements ActivityRecorderInterface
 
     public function isEnabled(): bool
     {
+        if ($this->throwOnEnablement) {
+            throw new RuntimeException('Enablement failed');
+        }
         return $this->enabled;
     }
 

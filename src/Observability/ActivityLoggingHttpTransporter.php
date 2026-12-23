@@ -28,20 +28,30 @@ class ActivityLoggingHttpTransporter implements HttpTransporterInterface
 
     public function send(Request $request, ?RequestOptions $options = null): Response
     {
-        if (!$this->isGenerationRequest($request) || !$this->recorder->isEnabled()) {
+        try {
+            $startedAt = $this->isGenerationRequest($request) && $this->recorder->isEnabled()
+                ? $this->nanoseconds()
+                : null;
+        } catch (Throwable $loggingError) {
+            $startedAt = null;
+        }
+        if ($startedAt === null) {
             return $this->inner->send($request, $options);
         }
 
-        $startedAt = hrtime(true);
         try {
             $response = $this->inner->send($request, $options);
-            $this->recordSafely($request, $response, null, $startedAt);
-
-            return $response;
         } catch (Throwable $error) {
             $this->recordSafely($request, null, $error, $startedAt);
             throw $error;
         }
+        $this->recordSafely($request, $response, null, $startedAt);
+        return $response;
+    }
+
+    protected function nanoseconds(): float
+    {
+        return (float) hrtime(true);
     }
 
     private function isGenerationRequest(Request $request): bool
@@ -78,10 +88,10 @@ class ActivityLoggingHttpTransporter implements HttpTransporterInterface
         Request $request,
         ?Response $response,
         ?Throwable $error,
-        int $startedAt
+        float $startedAt
     ): void {
-        $duration = max(0, (int) round((hrtime(true) - $startedAt) / 1000000));
         try {
+            $duration = max(0, (int) round(($this->nanoseconds() - $startedAt) / 1000000));
             $this->recorder->record($request, $response, $error, $duration);
         } catch (Throwable $loggingError) {
             // Observability must never break the AI request it observes.

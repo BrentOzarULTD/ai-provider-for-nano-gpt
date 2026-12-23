@@ -92,6 +92,43 @@ class ActivityLoggingHttpTransporterTest extends TestCase
         self::assertSame($response, $transporter->send($this->generationRequest()));
     }
 
+    public function testLoggingExceptionsPreserveEachTransportOutcome(): void
+    {
+        foreach ([true, false] as $enablementFailure) {
+            foreach ([null, new RuntimeException('Network failed')] as $failure) {
+                $recorder = new FakeActivityRecorder();
+                $recorder->throwOnEnablement = $enablementFailure;
+                $recorder->throwOnRecord = !$enablementFailure;
+                $response = new Response(200, [], '{}');
+                $inner = new FakeHttpTransporter($response, $failure);
+                $transport = new ActivityLoggingHttpTransporter($inner, $recorder);
+                try {
+                    self::assertSame($response, $transport->send($this->generationRequest()));
+                    self::assertNull($failure);
+                } catch (RuntimeException $error) {
+                    self::assertSame($failure, $error);
+                }
+                self::assertSame(1, $inner->calls);
+            }
+        }
+    }
+
+    public function testFloatClockProducesIntegerMilliseconds(): void
+    {
+        $recorder = new FakeActivityRecorder();
+        $transport = new class (new FakeHttpTransporter(), $recorder) extends ActivityLoggingHttpTransporter {
+            private float $time = 0.5;
+
+            protected function nanoseconds(): float
+            {
+                $this->time += 2500000;
+                return $this->time;
+            }
+        };
+        $transport->send($this->generationRequest());
+        self::assertSame(3, $recorder->records[0]['duration']);
+    }
+
     private function generationRequest(): Request
     {
         return new Request(
