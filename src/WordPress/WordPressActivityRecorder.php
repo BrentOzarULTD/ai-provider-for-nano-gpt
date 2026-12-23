@@ -178,8 +178,9 @@ class WordPressActivityRecorder implements ActivityRecorderInterface
         }
         $usageFields = $capability === 'image' ? ['input_tokens', 'output_tokens'] : ['prompt_tokens', 'completion_tokens'];
         $usageFields[] = 'total_tokens';
+        $usage = is_array($responseData['usage'] ?? null) ? $responseData['usage'] : [];
         foreach ($usageFields as $name) {
-            if (isset($responseData['usage'][$name]) && !is_int($responseData['usage'][$name])) {
+            if (isset($usage[$name]) && !is_int($usage[$name])) {
                 return false;
             }
         }
