@@ -184,6 +184,14 @@ class SettingsPage
             wp_die(esc_html($exception->getMessage()));
         }
 
+        self::applyModelSelections($models);
+        wp_safe_redirect(add_query_arg('nanogpt_models_updated', '1', self::settingsUrl()));
+        exit;
+    }
+
+    /** @param list<NanoGptModelMetadata> $models Available models. */
+    private static function applyModelSelections(array $models): void
+    {
         $modelsById = [];
         foreach ($models as $model) {
             $modelsById[$model->getId()] = $model;
@@ -196,18 +204,24 @@ class SettingsPage
         ];
 
         foreach ($selections as $type => [$option, $modelId]) {
-            if ($modelId === '') {
-                delete_option($option);
-                continue;
-            }
-            if (!isset($modelsById[$modelId]) || !self::modelSupportsPreference($modelsById[$modelId], $type)) {
+            if (
+                $modelId !== null && $modelId !== '' &&
+                (!isset($modelsById[$modelId]) || !self::modelSupportsPreference($modelsById[$modelId], $type))
+            ) {
                 wp_die(esc_html__('One of the selected models is no longer available.', 'modeltrestle-ai-connector-for-nano-gpt'));
             }
-            update_option($option, $modelId);
         }
 
-        wp_safe_redirect(add_query_arg('nanogpt_models_updated', '1', self::settingsUrl()));
-        exit;
+        foreach ($selections as [$option, $modelId]) {
+            if ($modelId === null) {
+                continue;
+            }
+            if ($modelId === '') {
+                delete_option($option);
+            } else {
+                update_option($option, $modelId);
+            }
+        }
     }
 
     /**
@@ -765,20 +779,19 @@ class SettingsPage
         return false;
     }
 
-    private static function submittedModel(string $key): string
+    private static function submittedModel(string $key): ?string
     {
         // saveDefaultModels() verifies the nonce and capability before calling this helper.
         // phpcs:disable WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-        if (!isset($_POST[$key])) {
-            return '';
+        if (!array_key_exists($key, $_POST)) {
+            return null;
         }
 
         $modelId = wp_unslash($_POST[$key]);
-        if (!is_string($modelId)) {
-            return '';
+        if (!is_string($modelId) || sanitize_text_field($modelId) !== $modelId) {
+            wp_die(esc_html__('Invalid model selection.', 'modeltrestle-ai-connector-for-nano-gpt'));
         }
 
-        $modelId = sanitize_text_field($modelId);
         // phpcs:enable WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
         return $modelId;
