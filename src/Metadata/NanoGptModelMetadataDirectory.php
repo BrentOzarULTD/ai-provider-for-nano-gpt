@@ -44,7 +44,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
         );
         ResponseUtil::throwIfNotSuccessful($textResponse);
 
-        $subscriptionIds = $this->subscriptionIdsFromTextResponse($textResponse);
+        $subscriptionIds = null;
 
         // The subscription endpoint is authoritative, but classification should
         // gracefully fall back to the detailed catalog if it is unavailable.
@@ -63,6 +63,7 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
             // Optional enrichment only; the canonical response remains usable.
         }
 
+        $subscriptionIds ??= $this->subscriptionIdsFromTextResponse($textResponse);
         $models = $this->parseTextModels($textResponse, $subscriptionIds);
 
         // An image catalog outage should not make text generation unavailable.
@@ -110,10 +111,6 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
 
             $modelId = $modelData['id'];
             $included = isset($subscriptionIds[$modelId]);
-            $subscription = $modelData['subscription'] ?? null;
-            if (!$included && is_array($subscription) && isset($subscription['included'])) {
-                $included = (bool) $subscription['included'];
-            }
 
             $family = $this->determineFamily($modelData);
             $releasedAt = $this->nullablePositiveInteger($modelData['created'] ?? null);
