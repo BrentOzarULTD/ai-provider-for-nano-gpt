@@ -3,7 +3,7 @@ Contributors: psykro, brento
 Tags: ai, nano-gpt, image-generation, artificial-intelligence, connector
 Requires at least: 7.0
 Tested up to: 7.2
-Stable tag: 2.0.2
+Stable tag: 2.0.3
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -44,6 +44,10 @@ Nano-GPT privacy policy: https://nano-gpt.com/legal/privacy-policy
 
 == Installation ==
 
+Upgrading from AI Provider for Nano-GPT 2.0.0? Leave it installed and activate ModelTrestle 2.0.3 or later. WordPress will deactivate the original plugin and keep your settings and activity history. Open Settings > Nano-GPT before removing the inactive copy. Deleting the original plugin before upgrading can erase the activity log.
+
+If you already use ModelTrestle, replace the existing plugin with the new ZIP as usual.
+
 1. Upload the plugin files to `/wp-content/plugins/modeltrestle-ai-connector-for-nano-gpt/`.
 2. Activate the plugin through the Plugins screen.
 3. Open Settings > Connectors and configure the Nano-GPT API key.
@@ -76,6 +80,10 @@ Yes. Open Settings > Nano-GPT > Activity. Logging is disabled by default. When e
 Storing prompts, responses, and generation settings is a separate opt-in because that content may be personal, confidential, or unpublished. API credentials are redacted, inline base64 image data is omitted, and standalone HTTP(S) URL values are stored without credentials, query strings, or fragments. Links embedded in free-form prose remain part of the captured text. The default retention is 7 days and 500 calls, and administrators can clear the log at any time. Deleting the plugin removes its activity table and activity settings.
 
 == Changelog ==
+
+= 2.0.3 =
+
+* Activating ModelTrestle now retires the original AI Provider for Nano-GPT installation without deleting its settings or activity history.
 
 = 2.0.2 =
 

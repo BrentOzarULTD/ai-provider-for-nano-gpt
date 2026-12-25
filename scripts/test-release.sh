@@ -45,6 +45,8 @@ cp "dist/${archive}" "dist/${checksum}" download/
 cd download
 unzip -tq "${archive}"
 unzip -q "${archive}"
+php "${root}/scripts/test-upgrade.php" legacy
+php "${root}/scripts/test-upgrade.php" current
 grep -Fxq ' * Version: 9.9.9' "${slug}/${slug}.php"
 
 test "$(cut -c 67- "${checksum}")" = "${archive}"
