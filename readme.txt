@@ -3,7 +3,7 @@ Contributors: psykro, brento
 Tags: ai, nano-gpt, image-generation, artificial-intelligence, connector
 Requires at least: 7.0
 Tested up to: 7.2
-Stable tag: 2.0.1
+Stable tag: 2.0.2
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -76,6 +76,10 @@ Yes. Open Settings > Nano-GPT > Activity. Logging is disabled by default. When e
 Storing prompts, responses, and generation settings is a separate opt-in because that content may be personal, confidential, or unpublished. API credentials are redacted, inline base64 image data is omitted, and standalone HTTP(S) URL values are stored without credentials, query strings, or fragments. Links embedded in free-form prose remain part of the captured text. The default retention is 7 days and 500 calls, and administrators can clear the log at any time. Deleting the plugin removes its activity table and activity settings.
 
 == Changelog ==
+
+= 2.0.2 =
+
+* Allow 20 seconds for the required Nano-GPT model list to load so slower responses can complete.
 
 = 2.0.1 =
 
