@@ -9,12 +9,29 @@ use Psr\SimpleCache\CacheInterface;
 use WordPress\AiClient\AiClient;
 use WordPress\AiClient\Providers\Http\Contracts\HttpTransporterInterface;
 use WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication;
+use WordPress\AiClient\Providers\Http\DTO\Request;
 use WordPress\AiClient\Providers\Http\DTO\Response;
 use WordPress\AiClient\Providers\Http\Exception\ClientException;
 use WordPress\NanoGptAiProvider\Metadata\NanoGptModelMetadata;
 
 class CatalogDiscoveryTest extends TestCase
 {
+    public function testOnlyRequiredCatalogGetsExtendedTimeout(): void
+    {
+        $timeouts = [];
+        $transport = $this->createMock(HttpTransporterInterface::class);
+        $transport->method('send')->willReturnCallback(function (Request $request) use (&$timeouts): Response {
+            $options = $request->getOptions();
+            $timeouts[] = $options === null ? null : $options->getTimeout();
+            return count($timeouts) === 1 ? $this->catalog('txt') : $this->catalog();
+        });
+        $directory = new TestableNanoGptModelMetadataDirectory();
+        $directory->setHttpTransporter($transport);
+        $directory->setRequestAuthentication(new ApiKeyRequestAuthentication('fixture-timeout'));
+        self::assertTrue($directory->hasModelMetadata('txt'));
+        self::assertSame([20.0, null, null], $timeouts);
+    }
+
     public function testAuthenticatedMembershipWinsEvenWhenEmpty(): void
     {
         $cases = [

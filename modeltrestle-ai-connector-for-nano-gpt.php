@@ -6,7 +6,7 @@
  * Description: Nano-GPT text and image generation provider for the WordPress AI Client.
  * Requires at least: 7.0
  * Requires PHP: 7.4
- * Version: 2.0.1
+ * Version: 2.0.2
  * Author: Brent Ozar
  * Author URI: https://www.brentozar.com/
  * License: GPL-2.0-or-later

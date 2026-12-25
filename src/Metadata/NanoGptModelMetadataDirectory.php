@@ -12,6 +12,7 @@ use WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModelMet
 use WordPress\AiClient\Providers\Http\Contracts\RequestAuthenticationInterface;
 use WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication;
 use WordPress\AiClient\Providers\Http\DTO\Request;
+use WordPress\AiClient\Providers\Http\DTO\RequestOptions;
 use WordPress\AiClient\Providers\Http\DTO\Response;
 use WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum;
 use WordPress\AiClient\Providers\Http\Exception\ResponseException;
@@ -92,9 +93,15 @@ class NanoGptModelMetadataDirectory extends AbstractApiBasedModelMetadataDirecto
         $transporter = $this->getHttpTransporter();
         $authentication = $this->getRequestAuthentication();
 
+        // The required detailed catalog can exceed WordPress's five-second default.
+        $options = new RequestOptions();
+        $options->setTimeout(20.0);
         $textRequest = new Request(
             HttpMethodEnum::GET(),
-            NanoGptProvider::url('models?detailed=true')
+            NanoGptProvider::url('models?detailed=true'),
+            [],
+            null,
+            $options
         );
         $textResponse = $transporter->send(
             $authentication->authenticateRequest($textRequest)
