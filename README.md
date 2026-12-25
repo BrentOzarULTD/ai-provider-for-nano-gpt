@@ -12,6 +12,10 @@ This project is a maintained fork of Jonathan Bossenger's original OpenRouter pr
 
 ## WordPress installation
 
+Upgrading from AI Provider for Nano-GPT 2.0.0? Leave it installed and activate ModelTrestle 2.0.3 or later. WordPress will deactivate the original plugin and keep your settings and activity history. Open Settings > Nano-GPT before removing the inactive copy. Deleting the original plugin before upgrading can erase the activity log.
+
+If you already use ModelTrestle, replace the existing plugin with the new ZIP as usual.
+
 1. Upload the project to `/wp-content/plugins/modeltrestle-ai-connector-for-nano-gpt/`.
 2. Activate **ModelTrestle AI Connector for Nano-GPT**.
 3. Open **Settings > Connectors** and add the Nano-GPT API key.
