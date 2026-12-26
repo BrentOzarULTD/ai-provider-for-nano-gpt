@@ -72,7 +72,7 @@ Claude, in the scheduled task, can: change files in this repo by draft pull requ
 
 Claude cannot: post to Slack, Discord, Reddit, social networks or the WordPress.org forum, upload listing artwork without you merging it, or change the GitHub repository's description and topics. Those are marked **You** below. Each is written to take under ten minutes, with the text already drafted.
 
-Two sites are blocked for cloud sessions today: `wordpress.org` (the support forum and reviews feed) and `nano-gpt.com` (the model catalog). Until they are allowed, the forum watch and the new-model posts below do not run.
+The task must run in the `ai-provider-for-nano-gpt` cloud environment. It allows `wordpress.org` (the support forum and reviews feed) and `nano-gpt.com` (the model catalog); the Default environment blocks both.
 
 ## Twelve-week launch schedule
 
@@ -152,8 +152,8 @@ Done in every run, before that week's launch items:
 2. **Competitor watch.** List any new WordPress.org plugin matching "nano-gpt", and any change in `jpribil/ai-provider-for-nanogpt`. Note it in the log only when something changed.
 3. **Freshness.** If WordPress has released a version newer than "Tested up to", open a pull request that bumps it. A stale value puts a warning on the listing.
 4. **Issues.** For each GitHub issue with no maintainer reply, write a draft answer in the log. Do not post it.
-5. **Support forum and reviews** (once `wordpress.org` is allowed). For each unanswered thread or new review, write a draft reply in the log.
-6. **New models** (once `nano-gpt.com` is allowed). When a widely known model family first appears in the catalog, draft a two-sentence post: "X is on Nano-GPT today, so it is already in your WordPress model list."
+5. **Support forum and reviews**. For each unanswered thread or new review, write a draft reply in the log.
+6. **New models**. When a widely known model family first appears in the catalog, draft a two-sentence post: "X is on Nano-GPT today, so it is already in your WordPress model list."
 
 Then: the next unchecked item in the launch schedule, or after week 12, one piece from the backlog below per fortnight.
 
@@ -187,7 +187,7 @@ If installs are under 20 at week 12 while Nano-GPT has mentioned the plugin, the
 
 ## Scheduled task
 
-One task, weekly, new session each run, Mondays 15:37 UTC, working in this repository.
+One task, weekly, new session each run, Mondays 15:37 UTC, working in this repository, in the `ai-provider-for-nano-gpt` environment.
 
 Prompt:
 
